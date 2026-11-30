@@ -1,0 +1,212 @@
+/*
+ * Copyright CIB software GmbH and/or licensed to CIB software GmbH
+ * under one or more contributor license agreements. See the NOTICE file
+ * distributed with this work for additional information regarding copyright
+ * ownership. CIB software licenses this file to you under the Apache License,
+ * Version 2.0; you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ */
+import { describe, it, expect, vi } from 'vitest'
+import { DmnModdle } from 'dmn-moddle'
+import EventBus from 'diagram-js/lib/core/EventBus'
+import { toDmn13, fromDmn13, isNewerThanDmn13, mapDmnVersions } from '../../utils/dmnVersion.js'
+
+const DMN13 = '20191111'
+const DMN14 = '20211108'
+const DMN15 = '20230324'
+const DC = 'http://www.omg.org/spec/DMN/20180521/DC/'
+
+// A decision table with a DRD shape, in the MODEL and DMNDI namespaces of the given date
+const dmn = (date, body = '') => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/${date}/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/${date}/DMNDI/" xmlns:dc="${DC}" id="TicketDecisions" name="Ticket decisions" namespace="http://camunda.org/schema/1.0/dmn">
+  <decision id="ticketCategory" name="Ticket category">
+    <decisionTable id="TicketCategoryTable">
+      <input id="InputAge" label="Child">
+        <inputExpression id="InputAgeExpression" typeRef="boolean">
+          <text>age in range(childAgeBand)</text>
+        </inputExpression>
+      </input>
+      <output id="OutputCategory" name="ticketCategory" typeRef="string" />
+      <rule id="RuleChild">
+        <inputEntry id="EntryChild">
+          <text>true</text>
+        </inputEntry>
+        <outputEntry id="OutChild">
+          <text>"child"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>${body}
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="Diagram">
+      <dmndi:DMNShape id="Shape_ticketCategory" dmnElementRef="ticketCategory">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>`
+
+const CONDITIONAL = `
+  <decision id="discount" name="Discount">
+    <conditional id="DiscountConditional">
+      <if><literalExpression><text>age &lt; 14</text></literalExpression></if>
+      <then><literalExpression><text>0.5</text></literalExpression></then>
+      <else><literalExpression><text>0</text></literalExpression></else>
+    </conditional>
+  </decision>`
+
+describe('toDmn13', () => {
+  it('leaves a DMN 1.3 file as it is', () => {
+    const xml = dmn(DMN13)
+    expect(toDmn13(xml)).toEqual({ xml, version: '1.3' })
+  })
+
+  it.each([[DMN14, '1.4'], [DMN15, '1.5']])('maps the MODEL and DMNDI namespaces of %s to DMN 1.3', (date, version) => {
+    expect(toDmn13(dmn(date))).toEqual({ xml: dmn(DMN13), version })
+  })
+
+  it('keeps the DC namespace, which DMN 1.4 and 1.5 did not change', () => {
+    expect(toDmn13(dmn(DMN15)).xml).toContain(`xmlns:dc="${DC}"`)
+  })
+
+  it.each([
+    ['a DMN 1.1 file, which dmn-migrate converts', '<definitions xmlns="http://www.omg.org/spec/DMN/20151101/dmn.xsd" id="d" />'],
+    ['a DMN 1.2 file, which dmn-migrate converts', '<definitions xmlns="http://www.omg.org/spec/DMN/20180521/MODEL/" id="d" />'],
+    ['a version this mapping does not know', '<definitions xmlns="https://www.omg.org/spec/DMN/20991231/MODEL/" id="d" />'],
+    ['an empty string', '']
+  ])('returns %s unchanged, without a newer version', (name, xml) => {
+    expect(toDmn13(xml).xml).toBe(xml)
+    expect(isNewerThanDmn13(toDmn13(xml).version)).toBe(false)
+  })
+
+  it('copes with a missing file', () => {
+    expect(toDmn13(undefined)).toEqual({ xml: undefined, version: null })
+  })
+})
+
+describe('fromDmn13', () => {
+  it.each([[DMN14, '1.4'], [DMN15, '1.5']])('gives DMN 1.3 XML the namespaces of %s back', (date, version) => {
+    expect(fromDmn13(dmn(DMN13), version)).toBe(dmn(date))
+  })
+
+  it.each([['1.3'], [null], [undefined]])('leaves the XML alone for version %s', version => {
+    expect(fromDmn13(dmn(DMN13), version)).toBe(dmn(DMN13))
+  })
+
+  it('leaves a missing XML alone', () => {
+    expect(fromDmn13(undefined, '1.5')).toBeUndefined()
+  })
+})
+
+/**
+ * A stand-in for the dmn-js Manager: the same EventBus, fired the way Manager.importXML and
+ * Manager.saveXML fire it (a listener's return value replaces the XML), with the dmn-moddle
+ * dmn-js reads and writes with. Only the rendering of the views is left out.
+ */
+const createModeler = () => {
+  const eventBus = new EventBus()
+  const moddle = new DmnModdle()
+  let definitions = null
+  return {
+    on: (...args) => eventBus.on(...args),
+    async importXML(xml) {
+      const parsedXml = eventBus.fire('import.parse.start', { xml }) || xml
+      try {
+        const { rootElement, warnings } = await moddle.fromXML(parsedXml, 'dmn:Definitions')
+        definitions = rootElement
+        eventBus.fire('import.done', { error: null, warnings })
+        return { warnings }
+      } catch (error) {
+        definitions = null
+        eventBus.fire('import.done', { error, warnings: error.warnings })
+        throw error
+      }
+    },
+    async saveXML() {
+      const { xml } = await moddle.toXML(definitions, { format: true })
+      return { xml: eventBus.fire('saveXML.serialized', { xml }) || xml }
+    },
+    getDefinitions: () => definitions,
+  }
+}
+
+describe('mapDmnVersions', () => {
+  it('cannot import a DMN 1.5 file without it', async () => {
+    await expect(createModeler().importXML(dmn(DMN15))).rejects.toThrow(/failed to parse document as <dmn:Definitions>/)
+  })
+
+  it('opens a DMN 1.5 file with the decision table, the FEEL 1.5 expression and the DRD', async () => {
+    const modeler = createModeler()
+    const onImport = vi.fn()
+    mapDmnVersions(modeler, onImport)
+
+    await modeler.importXML(dmn(DMN15))
+
+    const definitions = modeler.getDefinitions()
+    expect(definitions.drgElement[0].decisionLogic.input[0].inputExpression.text).toBe('age in range(childAgeBand)')
+    expect(definitions.dmnDI.diagrams[0].diagramElements[0].dmnElementRef.id).toBe('ticketCategory')
+    expect(onImport).toHaveBeenCalledWith({ version: '1.5', error: null, warnings: [] })
+  })
+
+  it.each([[DMN14, '1.4'], [DMN15, '1.5']])('saves a %s file in its own namespaces, not as DMN 1.3', async (date) => {
+    const modeler = createModeler()
+    mapDmnVersions(modeler)
+    await modeler.importXML(dmn(date))
+
+    const { xml } = await modeler.saveXML()
+
+    expect(xml).toContain(`xmlns="https://www.omg.org/spec/DMN/${date}/MODEL/"`)
+    expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${date}/DMNDI/"`)
+    expect(xml).not.toContain(DMN13)
+    expect(xml).toContain('age in range(childAgeBand)')
+  })
+
+  it('saves a DMN 1.3 file as DMN 1.3 after a DMN 1.5 file was open before', async () => {
+    const modeler = createModeler()
+    mapDmnVersions(modeler)
+    await modeler.importXML(dmn(DMN15))
+    await modeler.importXML(dmn(DMN13))
+
+    const { xml } = await modeler.saveXML()
+
+    expect(xml).toContain(`https://www.omg.org/spec/DMN/${DMN13}/MODEL/`)
+    expect(xml).not.toContain(DMN15)
+  })
+
+  it('reports what DMN 1.3 does not know as warnings: those elements are left out', async () => {
+    const modeler = createModeler()
+    const onImport = vi.fn()
+    mapDmnVersions(modeler, onImport)
+
+    await modeler.importXML(dmn(DMN15, CONDITIONAL))
+
+    const { warnings, version } = onImport.mock.calls[0][0]
+    expect(version).toBe('1.5')
+    expect(warnings.map(w => w.message).join('\n')).toMatch(/conditional/)
+    expect((await modeler.saveXML()).xml).not.toContain('conditional')
+  })
+
+  it('reports a failed import with its error', async () => {
+    const modeler = createModeler()
+    const onImport = vi.fn()
+    mapDmnVersions(modeler, onImport)
+
+    await expect(modeler.importXML('<definitions')).rejects.toThrow()
+
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(Error), warnings: expect.any(Array) }))
+  })
+
+  it('works without a callback', async () => {
+    const modeler = createModeler()
+    mapDmnVersions(modeler)
+    await expect(modeler.importXML(dmn(DMN15))).resolves.toEqual({ warnings: [] })
+  })
+})

@@ -98,7 +98,7 @@
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList"
 				@showToastMessage="showToastMessage" @setTypeOfDiagramForModeler="setTypeOfDiagramForModeler"
 				@toggleIsSaved="toggleIsSaved" @resizeTabNav="resizeTabNav" @toggleConsole="toggleConsole"
-				@show-console-notification="showConsoleNotification"
+				@show-console-notification="showConsoleNotification" @unsupportedContent="onUnsupportedContent"
 				:isModelerVisible="tabNavList[index].isModelerVisible"
 				:consoleErrors="consoleErrorsList[index]"
 				:activePropertiesTab="props.activePropertiesTab"
@@ -629,8 +629,15 @@ const isValidated = (validated, tabElementIndex) => {
 }
 
 //called from monaco editor
-/** A model the user may only look at: its project gives them no more than viewing. */
-const isReadOnlyTab = tab => !!tab?.folderId && !canEditFolder(tab.folderId)
+// Per tab key: the model holds elements the editor can't keep (DMN 1.4/1.5 beyond DMN 1.3), so saving would drop them
+const unsupportedContent = ref({})
+const onUnsupportedContent = (unsupported, tabElementIndex) => {
+	const key = tabNavList.value[tabElementIndex]?.key
+	if (key !== undefined) unsupportedContent.value[key] = unsupported
+}
+
+/** A model the user may only look at: its project gives them no more than viewing, or saving would lose part of it. */
+const isReadOnlyTab = tab => (!!tab?.folderId && !canEditFolder(tab.folderId)) || !!unsupportedContent.value[tab?.key]
 
 const updateDiagramFromEditor = (xmlContent, tabElementIndex) => {
 	//updates xml content

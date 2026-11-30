@@ -119,6 +119,7 @@ import useModeler from '../../composables/useModeler.js'
 import useAutosave from '../../composables/useAutosave.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
+import { mapDmnVersions, isNewerThanDmn13 } from '../../utils/dmnVersion.js'
 
 const containerModeler = ref(null)
 const canvas = ref(null)
@@ -206,7 +207,21 @@ const emit = defineEmits([
 	'setTypeOfDiagramForModeler',
 	'toggleConsole',
 	'show-console-notification',
+	'unsupportedContent',
 ])
+
+// A DMN 1.4/1.5 file is opened through the DMN 1.3 namespaces. Elements DMN 1.3 doesn't know are left
+// out, and saving would drop them from the file, so such a file is opened view only.
+let lastImportError = null
+const onDmnImport = ({ version, error, warnings }) => {
+	lastImportError = error ?? null
+	const unsupported = !error && isNewerThanDmn13(version) && warnings.length > 0
+	emit('unsupportedContent', unsupported, props.tabElementIndex)
+	if (unsupported) {
+		console.warn(`DMN ${version} elements that cannot be edited:`, warnings)
+		emit('showToastMessage', { isSuccess: false, toastText: 'toastDmnUnsupportedContent', bodyTextAlt: '' })
+	}
+}
 
 const {
 	saveDecisionTable,
@@ -259,17 +274,24 @@ onMounted(async () => {
 			camunda: camundaModdleDescriptor
 		}
 	})
+	mapDmnVersions(dmnModeler, onDmnImport)
 
 	if (props.xml) {
 		const migratedXml = await migrateDiagram(props.xml)
-		await validate(dmnModeler, migratedXml)
-		emit('updateIsButtonDisabled', false, props.tabElementIndex)
-		_setupDiagramFunctions()
+		// Without definitions there is nothing to write back; saving would only fail with "no definitions loaded"
+		if (await validate(dmnModeler, migratedXml)) {
+			emit('updateIsButtonDisabled', false, props.tabElementIndex)
+			_setupDiagramFunctions()
+		} else {
+			// Nothing to show: say why instead of leaving an empty canvas
+			emit('showToastMessage', { isSuccess: false, toastText: 'toastLoadErrorFile', bodyTextAlt: lastImportError?.message ?? '' })
+		}
 	}
 
+	// None when the import failed
 	const activeEditor = dmnModeler.getActiveViewer()
 
-	activeEditor.on('element.changed', () => {
+	activeEditor?.on('element.changed', () => {
 		_setupDiagramFunctions()
 		updateParentWidth()
 	})

@@ -338,6 +338,30 @@ describe('CibsevenModeler', () => {
         expect(modelerStubMocks._saveXmlAfterUpdate).not.toHaveBeenCalled()
       })
 
+      /** A DMN 1.4/1.5 file with elements the editor can't keep: saving would drop them. */
+      it('opens a DMN model view only while the editor reports content it cannot keep', async () => {
+        tabManagerState.tabNavList.value = [
+          { id: 'd1', key: 'TicketDecisions', name: 'T', type: 'dmn', folderId: 'sales', isPropertyPanelVisible: true, isModelerVisible: true },
+        ]
+        tabManagerState.tabNavListXml.value = ['<xml/>']
+        tabManagerState.editorXML.value = ['<xml/>']
+        const wrapper = mountCibsevenModeler()
+        await flushPromises()
+        wrapper.vm.activeTab = 0
+        await flushPromises()
+        const dmnModeler = () => wrapper.findComponent({ name: 'DmnModeler' })
+        expect(dmnModeler().props('readOnly')).toBe(false)
+
+        dmnModeler().vm.$emit('unsupportedContent', true, 0)
+        await flushPromises()
+        expect(dmnModeler().props('readOnly')).toBe(true)
+
+        // Another version of the file without such content is editable again
+        dmnModeler().vm.$emit('unsupportedContent', false, 0)
+        await flushPromises()
+        expect(dmnModeler().props('readOnly')).toBe(false)
+      })
+
       /** Outside a restricted project, and for a model not yet saved anywhere, nothing changes. */
       it('leaves models elsewhere and new ones editable', async () => {
         const elsewhere = await openedIn('sales')

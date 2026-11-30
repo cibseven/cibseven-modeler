@@ -91,7 +91,7 @@ describe('useModeler', () => {
     it('emits isValidated true on successful import', async () => {
       const { validate, emitted } = withSetup()
       const modeler = createMockModeler()
-      await validate(modeler, '<bpmn:definitions/>')
+      await expect(validate(modeler, '<bpmn:definitions/>')).resolves.toBe(true)
       expect(emitted.some(e => e.event === 'isValidated' && e.args[0].validation === true)).toBe(true)
     })
 
@@ -99,7 +99,7 @@ describe('useModeler', () => {
       const { validate, emitted } = withSetup()
       const modeler = createMockModeler()
       modeler.importXML.mockRejectedValue(new Error('Invalid XML'))
-      await validate(modeler, '<bad/>')
+      await expect(validate(modeler, '<bad/>')).resolves.toBe(false)
       expect(emitted.some(e => e.event === 'isValidated' && e.args[0].validation === false)).toBe(true)
     })
   })

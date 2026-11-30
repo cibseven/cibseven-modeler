@@ -56,6 +56,10 @@
     "title": "Error cargando archivo.",
     "body": "El archivo no se ha podido cargar correctamente."
   },
+  "toastDmnUnsupportedContent": {
+    "title": "Abierto solo para ver",
+    "body": "Este archivo DMN contiene elementos de una versión de DMN más reciente que el editor no puede conservar. Se muestra sin ellos y no se puede guardar aquí, para que no se pierda nada."
+  },
   "toastImportNoFolders": {
     "title": "Importar",
     "body": "Cree primero una carpeta: un modelo siempre se almacena en una."

@@ -56,6 +56,10 @@
 		"title": "Error loading file.",
 		"body": "The file could not be loaded correctly."
 	},
+	"toastDmnUnsupportedContent": {
+		"title": "Opened view only",
+		"body": "This DMN file contains elements of a newer DMN version that the editor cannot keep. It is shown without them and cannot be saved here, so nothing is lost."
+	},
 	"toastImportNoFolders": {
 		"title": "Import",
 		"body": "Create a folder first: a model is always stored in one."

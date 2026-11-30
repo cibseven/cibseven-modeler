@@ -52,7 +52,7 @@ const dmnInstance = vi.hoisted(() => {
 })
 
 const modelerMocks = vi.hoisted(() => ({
-  validate: vi.fn().mockResolvedValue(undefined),
+  validate: vi.fn().mockResolvedValue(true),
   saveXmlAfterUpdate: vi.fn(),
   toggleConsole: vi.fn(),
   addLineWithErrorToConsole: vi.fn(),
@@ -322,6 +322,92 @@ describe('DmnModeler', () => {
       mountDmnModeler()
       await flushPromises()
       expect(DmnJS).toHaveBeenCalled()
+    })
+  })
+
+  /** DMN 1.4 and 1.5 files are read through the DMN 1.3 namespaces (utils/dmnVersion.js). */
+  describe('DMN versions', () => {
+    // The listener the modeler registered on the dmn-js instance for that event
+    const listener = event => dmnInstance.instance.on.mock.calls.find(([name]) => name === event)?.[1]
+
+    afterEach(() => {
+      modelerMocks.validate.mockResolvedValue(true)
+      dmnInstance.instance.getActiveViewer.mockImplementation(() => dmnInstance.viewer)
+    })
+
+    it('maps the namespaces on every import and back on every save', async () => {
+      mountDmnModeler()
+      await flushPromises()
+
+      const imported = listener('import.parse.start')({ xml: '<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" />' })
+      expect(imported).toContain('https://www.omg.org/spec/DMN/20191111/MODEL/')
+      expect(listener('saveXML.serialized')({ xml: imported })).toContain('https://www.omg.org/spec/DMN/20230324/MODEL/')
+    })
+
+    it('opens a DMN 1.5 file view only when elements were left out, and says why', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const wrapper = mountDmnModeler({ tabElementIndex: 2 })
+      await flushPromises()
+      listener('import.parse.start')({ xml: '<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" />' })
+
+      listener('import.done')({ error: null, warnings: [{ message: 'unparsable content <conditional> detected' }] })
+
+      expect(wrapper.emitted('unsupportedContent').at(-1)).toEqual([true, 2])
+      expect(wrapper.emitted('showToastMessage').at(-1)[0]).toMatchObject({ isSuccess: false, toastText: 'toastDmnUnsupportedContent' })
+      expect(warn).toHaveBeenCalled()
+    })
+
+    it('keeps a DMN 1.5 file editable when nothing was left out', async () => {
+      const wrapper = mountDmnModeler()
+      await flushPromises()
+      listener('import.parse.start')({ xml: '<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/" />' })
+
+      listener('import.done')({ error: null, warnings: [] })
+
+      expect(wrapper.emitted('unsupportedContent').at(-1)).toEqual([false, 0])
+      expect(wrapper.emitted('showToastMessage')).toBeFalsy()
+    })
+
+    // dmn-js 1.3 files have always dropped what dmn-moddle does not know; that stays as it was
+    it('keeps a DMN 1.3 file editable even with warnings', async () => {
+      const wrapper = mountDmnModeler()
+      await flushPromises()
+      listener('import.parse.start')({ xml: '<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" />' })
+
+      listener('import.done')({ error: null, warnings: [{ message: 'unknown attribute' }] })
+
+      expect(wrapper.emitted('unsupportedContent').at(-1)).toEqual([false, 0])
+    })
+
+    it('shows why a file cannot be opened instead of failing on the missing viewer and saving nothing', async () => {
+      modelerMocks.validate.mockImplementation(async () => {
+        listener('import.done')({ error: new Error('failed to parse document as <dmn:Definitions>'), warnings: [] })
+        return false
+      })
+      dmnInstance.instance.getActiveViewer.mockReturnValue(null)
+
+      const wrapper = mountDmnModeler({ xml: '<definitions xmlns="urn:unknown" />' })
+      await flushPromises()
+
+      expect(wrapper.emitted('showToastMessage').at(-1)[0]).toEqual({
+        isSuccess: false, toastText: 'toastLoadErrorFile', bodyTextAlt: 'failed to parse document as <dmn:Definitions>'
+      })
+      expect(wrapper.emitted('updateIsButtonDisabled')).toBeFalsy()
+      // No "no definitions loaded": nothing tries to write the model back
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(dmnInstance.instance.saveXML).not.toHaveBeenCalled()
+      // Mounting got through to the end
+      expect(wrapper.emitted('resizeTabNav')).toBeTruthy()
+    })
+
+    it('writes the model back after a successful first import', async () => {
+      const wrapper = mountDmnModeler({ xml: '<definitions />' })
+      await flushPromises()
+      await new Promise(resolve => setTimeout(resolve, 20))
+
+      expect(wrapper.emitted('updateIsButtonDisabled')).toBeTruthy()
+      expect(dmnInstance.instance.saveXML).toHaveBeenCalled()
+      expect(wrapper.emitted('showToastMessage')).toBeFalsy()
     })
   })
 

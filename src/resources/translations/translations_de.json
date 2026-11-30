@@ -56,6 +56,10 @@
     "title": "Fehler beim Laden der Datei",
     "body": "Die Datei konnte nicht korrekt geladen werden."
   },
+  "toastDmnUnsupportedContent": {
+    "title": "Nur zur Ansicht geöffnet",
+    "body": "Diese DMN-Datei enthält Elemente einer neueren DMN-Version, die der Editor nicht erhalten kann. Sie wird ohne diese angezeigt und kann hier nicht gespeichert werden, damit nichts verloren geht."
+  },
   "toastImportNoFolders": {
     "title": "Import",
     "body": "Legen Sie zuerst einen Ordner an: Ein Modell wird immer in einem Ordner gespeichert."

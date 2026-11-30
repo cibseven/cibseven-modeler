@@ -144,14 +144,17 @@ export default function useModeler(propsRef, emitRef, monacoEditorConsole, conso
     return processHistoryListComp.value
   }
 
+  // True when the XML was imported
   const validate = async (modeler, xml) => {
     try {
       await modeler.importXML(xml)
       emit('isValidated', { validation: true, text: '' }, props.tabElementIndex)
       emit('updateEditorXML', xml, props.tabElementIndex)
       processInformation.value = getProcessInformation(modeler)
+      return true
     } catch (error) {
       emit('isValidated', { validation: false, text: error.message }, props.tabElementIndex)
+      return false
     }
   }
 
