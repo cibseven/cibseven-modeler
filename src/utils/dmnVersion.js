@@ -15,21 +15,23 @@
  *  limitations under the License.
  */
 
-// dmn-js (dmn-moddle 12) only reads the DMN 1.3 namespaces. DMN 1.4 and 1.5 changed only the
-// MODEL and DMNDI namespaces (DC and DI stayed), so their files load once those are mapped to 1.3.
-// DMN 1.1 and 1.2 are left to @bpmn-io/dmn-migrate, which converts them before the import.
-const DATE_BY_VERSION = {
-  '1.3': '20191111',
-  '1.4': '20211108',
-  '1.5': '20230324'
+// dmn-js (dmn-moddle 12) only reads the DMN 1.3 namespaces. DMN 1.4 changed only the MODEL
+// namespace, DMN 1.5 the MODEL and DMNDI namespaces (DC and DI stayed), so their files load once
+// those are mapped to 1.3. DMN 1.1 and 1.2 are left to @bpmn-io/dmn-migrate, which converts them
+// before the import.
+const NAMESPACE_DATES = {
+  '1.3': { MODEL: '20191111', DMNDI: '20191111' },
+  // DMN 1.4 has no DMNDI namespace of its own: the engine rejects a 1.4 file with a 20211108 DMNDI
+  '1.4': { MODEL: '20211108', DMNDI: '20191111' },
+  '1.5': { MODEL: '20230324', DMNDI: '20230324' }
 }
-const VERSION_BY_DATE = Object.fromEntries(Object.entries(DATE_BY_VERSION).map(([version, date]) => [date, version]))
-const DMN13_DATE = DATE_BY_VERSION['1.3']
+const VERSION_BY_DATE = Object.fromEntries(Object.entries(NAMESPACE_DATES).map(([version, { MODEL }]) => [MODEL, version]))
+const DMN_NAMESPACE = /https:\/\/www\.omg\.org\/spec\/DMN\/(\d{8})\/(MODEL|DMNDI)\//g
 const DMN_MODEL_NAMESPACE = /https:\/\/www\.omg\.org\/spec\/DMN\/(\d{8})\/MODEL\//
 
-const replaceNamespaces = (xml, fromDate, toDate) => xml.replace(
-  new RegExp(`https://www\\.omg\\.org/spec/DMN/${fromDate}/(MODEL|DMNDI)/`, 'g'),
-  (uri, kind) => `https://www.omg.org/spec/DMN/${toDate}/${kind}/`)
+// Maps each MODEL and DMNDI namespace of the dates in from to the date in to
+const replaceNamespaces = (xml, from, to) => xml.replace(DMN_NAMESPACE,
+  (uri, date, kind) => date === from[kind] ? `https://www.omg.org/spec/DMN/${to[kind]}/${kind}/` : uri)
 
 /** True for the versions dmn-js only reads through the DMN 1.3 namespaces. */
 export const isNewerThanDmn13 = version => version === '1.4' || version === '1.5'
@@ -44,7 +46,8 @@ export const toDmn13 = xml => {
   const date = xml?.match(DMN_MODEL_NAMESPACE)?.[1]
   const version = VERSION_BY_DATE[date] ?? null
   if (!isNewerThanDmn13(version)) return { xml, version }
-  return { xml: replaceNamespaces(xml, date, DMN13_DATE), version }
+  // A DMNDI of the file's own date is read too, for DMN 1.4 files that have one; saving writes the right one
+  return { xml: replaceNamespaces(xml, { MODEL: date, DMNDI: date }, NAMESPACE_DATES['1.3']), version }
 }
 
 /**
@@ -54,7 +57,7 @@ export const toDmn13 = xml => {
  */
 export const fromDmn13 = (xml, version) => {
   if (!isNewerThanDmn13(version) || typeof xml !== 'string') return xml
-  return replaceNamespaces(xml, DMN13_DATE, DATE_BY_VERSION[version])
+  return replaceNamespaces(xml, NAMESPACE_DATES['1.3'], NAMESPACE_DATES[version])
 }
 
 /**

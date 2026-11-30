@@ -24,9 +24,12 @@ const DMN14 = '20211108'
 const DMN15 = '20230324'
 const DC = 'http://www.omg.org/spec/DMN/20180521/DC/'
 
-// A decision table with a DRD shape, in the MODEL and DMNDI namespaces of the given date
-const dmn = (date, body = '') => `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="https://www.omg.org/spec/DMN/${date}/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/${date}/DMNDI/" xmlns:dc="${DC}" id="TicketDecisions" name="Ticket decisions" namespace="http://camunda.org/schema/1.0/dmn">
+// DMN 1.4 kept the DMNDI namespace of DMN 1.3; DMN 1.5 has its own
+const DMNDI_DATE = { [DMN13]: DMN13, [DMN14]: DMN13, [DMN15]: DMN15 }
+
+// A decision table with a DRD shape, in the MODEL namespace of the given date and its DMNDI namespace
+const dmn = (date, body = '', dmndiDate = DMNDI_DATE[date]) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/${date}/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/${dmndiDate}/DMNDI/" xmlns:dc="${DC}" id="TicketDecisions" name="Ticket decisions" namespace="http://camunda.org/schema/1.0/dmn">
   <decision id="ticketCategory" name="Ticket category">
     <decisionTable id="TicketCategoryTable">
       <input id="InputAge" label="Child">
@@ -71,6 +74,10 @@ describe('toDmn13', () => {
 
   it.each([[DMN14, '1.4'], [DMN15, '1.5']])('maps the MODEL and DMNDI namespaces of %s to DMN 1.3', (date, version) => {
     expect(toDmn13(dmn(date))).toEqual({ xml: dmn(DMN13), version })
+  })
+
+  it('also reads a DMN 1.4 file that has a DMNDI namespace of its own date', () => {
+    expect(toDmn13(dmn(DMN14, '', DMN14))).toEqual({ xml: dmn(DMN13), version: '1.4' })
   })
 
   it('keeps the DC namespace, which DMN 1.4 and 1.5 did not change', () => {
@@ -156,17 +163,32 @@ describe('mapDmnVersions', () => {
     expect(onImport).toHaveBeenCalledWith({ version: '1.5', error: null, warnings: [] })
   })
 
-  it.each([[DMN14, '1.4'], [DMN15, '1.5']])('saves a %s file in its own namespaces, not as DMN 1.3', async (date) => {
+  it.each([
+    ['1.4', DMN14, DMN13],
+    ['1.5', DMN15, DMN15],
+  ])('saves a DMN %s file in its own namespaces, not as DMN 1.3', async (version, modelDate, dmndiDate) => {
     const modeler = createModeler()
     mapDmnVersions(modeler)
-    await modeler.importXML(dmn(date))
+    await modeler.importXML(dmn(modelDate))
 
     const { xml } = await modeler.saveXML()
 
-    expect(xml).toContain(`xmlns="https://www.omg.org/spec/DMN/${date}/MODEL/"`)
-    expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${date}/DMNDI/"`)
-    expect(xml).not.toContain(DMN13)
+    expect(xml).toContain(`xmlns="https://www.omg.org/spec/DMN/${modelDate}/MODEL/"`)
+    expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${dmndiDate}/DMNDI/"`)
+    expect(xml).not.toContain(`${DMN13}/MODEL/`)
     expect(xml).toContain('age in range(childAgeBand)')
+  })
+
+  // The engine deploys a DMN 1.4 file only with the DMNDI namespace of DMN 1.3
+  it('saves a DMN 1.4 file that had a DMNDI namespace of its own date with the DMN 1.3 DMNDI', async () => {
+    const modeler = createModeler()
+    mapDmnVersions(modeler)
+    await modeler.importXML(dmn(DMN14, '', DMN14))
+
+    const { xml } = await modeler.saveXML()
+
+    expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${DMN13}/DMNDI/"`)
+    expect(xml).not.toContain(`${DMN14}/DMNDI/`)
   })
 
   it('saves a DMN 1.3 file as DMN 1.3 after a DMN 1.5 file was open before', async () => {

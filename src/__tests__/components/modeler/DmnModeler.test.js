@@ -317,6 +317,15 @@ describe('DmnModeler', () => {
       expect(wrapper.emitted('resizeTabNav')).toBeTruthy()
     })
 
+    it('lets dmn-js read the model elements of DMN 1.4 and 1.5, next to the Camunda extension', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const { dmnPackage } = await import('../../../utils/dmnModdleExtension.js')
+      DmnJS.mockClear()
+      mountDmnModeler()
+      await flushPromises()
+      expect(DmnJS.mock.calls[0][0].moddleExtensions).toEqual({ camunda: {}, dmn: dmnPackage })
+    })
+
     it('creates DmnJS modeler on mount', async () => {
       const DmnJS = (await import('dmn-js/lib/Modeler')).default
       mountDmnModeler()

@@ -120,6 +120,7 @@ import useAutosave from '../../composables/useAutosave.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
 import { mapDmnVersions, isNewerThanDmn13 } from '../../utils/dmnVersion.js'
+import { dmnModdleExtensions } from '../../utils/dmnModdleExtension.js'
 
 const containerModeler = ref(null)
 const canvas = ref(null)
@@ -210,8 +211,9 @@ const emit = defineEmits([
 	'unsupportedContent',
 ])
 
-// A DMN 1.4/1.5 file is opened through the DMN 1.3 namespaces. Elements DMN 1.3 doesn't know are left
-// out, and saving would drop them from the file, so such a file is opened view only.
+// A DMN 1.4/1.5 file is opened through the DMN 1.3 namespaces. dmnModdleExtensions adds the model
+// elements of DMN 1.4 and 1.5; anything still unknown is left out, and saving would drop it from the
+// file, so such a file is opened view only.
 let lastImportError = null
 const onDmnImport = ({ version, error, warnings }) => {
 	lastImportError = error ?? null
@@ -271,7 +273,9 @@ onMounted(async () => {
 		},
 		container: canvas.value,
 		moddleExtensions: {
-			camunda: camundaModdleDescriptor
+			camunda: camundaModdleDescriptor,
+			// reads and writes the model elements DMN 1.4 and 1.5 added, so a file with them can be saved
+			...dmnModdleExtensions
 		}
 	})
 	mapDmnVersions(dmnModeler, onDmnImport)
