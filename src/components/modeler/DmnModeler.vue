@@ -104,6 +104,8 @@ import 'dmn-js/dist/assets/dmn-js-shared.css'
 import 'dmn-js/dist/assets/dmn-js-drd.css'
 import 'dmn-js/dist/assets/dmn-js-decision-table.css'
 import 'dmn-js/dist/assets/dmn-js-literal-expression.css'
+import 'dmn-js/dist/assets/dmn-js-boxed-expression.css'
+import './boxed-expressions/boxedExpressions.css'
 import 'dmn-js-decision-table/assets/css/dmn-js-decision-table-controls.css'
 import 'dmn-js-decision-table/assets/css/dmn-js-decision-table.css'
 import 'dmn-js-properties-panel/dist/assets/properties-panel.css'
@@ -121,6 +123,9 @@ import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
 import { mapDmnVersions, isNewerThanDmn13 } from '../../utils/dmnVersion.js'
 import { dmnModdleExtensions } from '../../utils/dmnModdleExtension.js'
+import { BoxedExpressionsModule, BoxedExpressionsDrillDownModule, withBoxedExpressionViews } from './boxed-expressions/BoxedExpressions.js'
+
+const DmnModelerWithBoxedExpressions = withBoxedExpressionViews(DmnJS)
 
 const containerModeler = ref(null)
 const canvas = ref(null)
@@ -266,11 +271,13 @@ let stopFieldGuard = null
 
 onMounted(async () => {
 	stopFieldGuard = guardFieldEditing(containerModeler.value, () => props.readOnly)
-	dmnModeler = new DmnJS({
+	dmnModeler = new DmnModelerWithBoxedExpressions({
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
-			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule]
+			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, BoxedExpressionsDrillDownModule]
 		},
+		// the boxed expressions of DMN 1.4, read-only
+		boxedExpression: { additionalModules: [BoxedExpressionsModule] },
 		container: canvas.value,
 		moddleExtensions: {
 			camunda: camundaModdleDescriptor,
