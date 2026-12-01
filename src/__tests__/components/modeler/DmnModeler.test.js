@@ -23,6 +23,10 @@ const dmnInstance = vi.hoisted(() => {
   const searchPad = { toggle: vi.fn() }
   const propertiesPanel = { attachTo: vi.fn(), detach: vi.fn() }
   const eventBus = { on: vi.fn() }
+  const commandStack = { execute: vi.fn() }
+  const moddle = { create: vi.fn() }
+  const definitions = { $type: 'dmn:Definitions' }
+  const dataTypesModal = { open: vi.fn() }
   const viewer = {
     on: vi.fn(),
     get: vi.fn((name) => {
@@ -31,6 +35,8 @@ const dmnInstance = vi.hoisted(() => {
       if (name === 'canvas') return canvas
       if (name === 'minimap') return minimap
       if (name === 'searchPad') return searchPad
+      if (name === 'commandStack') return commandStack
+      if (name === 'moddle') return moddle
       return null
     }),
   }
@@ -40,10 +46,15 @@ const dmnInstance = vi.hoisted(() => {
     searchPad,
     propertiesPanel,
     viewer,
+    commandStack,
+    moddle,
+    definitions,
+    dataTypesModal,
     instance: {
       saveXML: vi.fn().mockResolvedValue({ xml: '<dmn/>' }),
       getActiveViewer: vi.fn(() => viewer),
       getActiveView: vi.fn(() => ({ type: 'drd' })),
+      getDefinitions: vi.fn(() => definitions),
       on: vi.fn(),
       destroy: vi.fn(),
       get: vi.fn(),
@@ -119,6 +130,7 @@ const layoutStubs = {
   MonacoThemeScope: { template: '<div><slot /></div>' },
   MonacoConsole: { template: '<div class="monaco-console-stub" />' },
   MenuActionButtons: { template: '<div><slot name="leftButtons" /><slot name="rightButtons" /></div>' },
+  DataTypesModal: { name: 'DataTypesModal', template: '<div />', methods: { open(options) { dmnInstance.dataTypesModal.open(options) } } },
 }
 
 function mountDmnModeler(props = {}, provide = {}) {
@@ -339,24 +351,66 @@ describe('DmnModeler', () => {
 
       it('shows them read-only by default', async () => {
         const { BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionsReplaceModule } = await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const { DataTypesModule } = await import('../../../components/modeler/data-types/DataTypes.js')
         const options = await optionsWith({})
-        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule])
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule, DataTypesModule])
         expect(options.drd.additionalModules).toContain(BoxedExpressionsDrillDownModule)
         expect(options.drd.additionalModules).not.toContain(BoxedExpressionsReplaceModule)
       })
 
       it.each([[false], ['true'], [undefined]])('stays read-only for dmnBoxedExpressionEditing %s', async value => {
         const { BoxedExpressionsModule } = await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const { DataTypesModule } = await import('../../../components/modeler/data-types/DataTypes.js')
         const options = await optionsWith({ config: { modeler: { dmnBoxedExpressionEditing: value } } })
-        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule])
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule, DataTypesModule])
       })
 
       it('lets them be created and edited where config.modeler.dmnBoxedExpressionEditing is true', async () => {
         const { BoxedExpressionsModule, BoxedExpressionsEditingModule, BoxedExpressionsReplaceModule } =
           await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const { DataTypesModule } = await import('../../../components/modeler/data-types/DataTypes.js')
         const options = await optionsWith({ config: { modeler: { dmnBoxedExpressionEditing: true } } })
-        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule, BoxedExpressionsEditingModule])
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule, DataTypesModule, BoxedExpressionsEditingModule])
         expect(options.drd.additionalModules).toContain(BoxedExpressionsReplaceModule)
+      })
+    })
+
+    // The data types of the file: in every type list, changed in a modal through commands of the DRD
+    describe('data types', () => {
+      it('offers them in the type lists of every view and can change them in the DRD', async () => {
+        const DmnJS = (await import('dmn-js/lib/Modeler')).default
+        const { DataTypesModule, ItemDefinitionCommandsModule } = await import('../../../components/modeler/data-types/DataTypes.js')
+        DmnJS.mockClear()
+        mountDmnModeler()
+        await flushPromises()
+        const options = DmnJS.mock.calls[0][0]
+        expect(options.decisionTable.additionalModules).toEqual([DataTypesModule])
+        expect(options.literalExpression.additionalModules).toEqual([DataTypesModule])
+        expect(options.boxedExpression.additionalModules).toContain(DataTypesModule)
+        expect(options.drd.additionalModules).toContain(ItemDefinitionCommandsModule)
+      })
+
+      it.each([[false], [true]])('opens the modal with the file and the DRD to change it in, read-only %s', async readOnly => {
+        dmnInstance.dataTypesModal.open.mockClear()
+        const wrapper = mountDmnModeler({ readOnly })
+        await flushPromises()
+
+        await wrapper.find('.data-types-button').trigger('click')
+
+        expect(dmnInstance.dataTypesModal.open).toHaveBeenCalledWith({
+          definitions: dmnInstance.definitions, commandStack: dmnInstance.commandStack, moddle: dmnInstance.moddle, readOnly
+        })
+      })
+
+      it('does not open the modal without a view', async () => {
+        dmnInstance.dataTypesModal.open.mockClear()
+        const wrapper = mountDmnModeler()
+        await flushPromises()
+        dmnInstance.instance.getActiveViewer.mockReturnValueOnce(null)
+
+        await wrapper.find('.data-types-button').trigger('click')
+
+        expect(dmnInstance.dataTypesModal.open).not.toHaveBeenCalled()
       })
     })
 

@@ -621,5 +621,25 @@
 	"toastFolderDeleteSuccess": { "title": "Ordner gelöscht", "body": "Der Ordner und sein gesamter Inhalt wurden entfernt" },
 	"toastFolderDeleteFail": { "title": "Ordner", "body": "Der Ordner konnte nicht gelöscht werden" },
 	"toastFolderMoveSuccess": { "title": "Verschoben", "body": "Das Modell liegt jetzt im gewählten Ordner" },
-	"toastFolderCopySuccess": { "title": "Kopiert", "body": "Die Kopie liegt jetzt im gewählten Ordner" }
+	"toastFolderCopySuccess": { "title": "Kopiert", "body": "Die Kopie liegt jetzt im gewählten Ordner" },
+	"dataTypes": {
+		"title": "Datentypen",
+		"intro": "Die Datentypen dieser DMN-Datei, z. B. eine Liste von Zahlen. Entscheidungen und ihre Ein- und Ausgaben können sie als Typ verwenden. Nur das Drools-DMN-Plugin prüft sie; eine Typeinschränkung macht die Datei zu DMN 1.5.",
+		"empty": "Diese Datei hat noch keine Datentypen.",
+		"name": "Name",
+		"baseType": "Basistyp",
+		"noBaseType": "(keiner)",
+		"collection": "Liste",
+		"allowedValues": "Erlaubte Werte",
+		"typeConstraint": "Typeinschränkung",
+		"typeConstraintHint": "DMN 1.5: Werte außerhalb werden abgelehnt, z. B. [0..120]",
+		"usages": "Verwendet",
+		"actions": "Aktionen",
+		"add": "Datentyp hinzufügen",
+		"delete": "Datentyp löschen",
+		"close": "Schließen",
+		"nameRequired": "Ein Datentyp braucht einen Namen.",
+		"nameInvalid": "Ein Name darf nicht mit einer Ziffer beginnen und keines dieser Zeichen enthalten: ; , : ( ) [ ] { } = < > ! \" @ # $ % & | ^ ~ ` \\ ?",
+		"nameTaken": "Ein anderer Datentyp hat diesen Namen."
+	}
 }

@@ -41,6 +41,9 @@
 							:class="['btn btn-sm search-elements', { active: isSearchOpen }]">
 							<span class="mdi mdi-18px mdi-magnify" aria-hidden="true"></span>
 						</button>
+						<button @click="openDataTypes" class="btn btn-sm data-types-button" :title="$t('dataTypes.title')" :aria-label="$t('dataTypes.title')">
+							<span class="mdi mdi-18px mdi-shape-outline" aria-hidden="true"></span>
+						</button>
 						</template>
 						<button @click="toggleFullscreen" :class="['btn btn-sm', { active: isFullscreen }]" :title="$t('buttons.fullscreen')" :aria-label="$t('buttons.fullscreen')" :aria-pressed="isFullscreen">
 							<span :class="['mdi', 'mdi-18px', isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen']" aria-hidden="true"></span>
@@ -87,6 +90,7 @@
 			</div>
 
 		</div>
+		<DataTypesModal ref="dataTypesModal" />
 	</div>
 </template>
 
@@ -127,6 +131,8 @@ import {
 	BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionsEditingModule, BoxedExpressionsReplaceModule, withBoxedExpressionViews
 } from './boxed-expressions/BoxedExpressions.js'
 
+import { DataTypesModule, ItemDefinitionCommandsModule } from './data-types/DataTypes.js'
+import DataTypesModal from '../modals/DataTypesModal.vue'
 
 const DmnModelerWithBoxedExpressions = withBoxedExpressionViews(DmnJS)
 
@@ -182,6 +188,18 @@ const toggleFullscreen = async () => {
 	else await document.exitFullscreen()
 }
 const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenElement }
+// The data types (item definitions) of the file; changed through the commands of the DRD, so like any other change
+const dataTypesModal = ref(null)
+const openDataTypes = () => {
+	const viewer = dmnModeler?.getActiveViewer()
+	if (!viewer) return
+	dataTypesModal.value.open({
+		definitions: dmnModeler.getDefinitions(),
+		commandStack: viewer.get('commandStack'),
+		moddle: viewer.get('moddle'),
+		readOnly: props.readOnly
+	})
+}
 
 const props = defineProps({
 	xml: String,
@@ -283,9 +301,12 @@ onMounted(async () => {
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
 			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, BoxedExpressionsDrillDownModule,
-				...(boxedExpressionEditing ? [BoxedExpressionsReplaceModule] : [])]
+				ItemDefinitionCommandsModule, ...(boxedExpressionEditing ? [BoxedExpressionsReplaceModule] : [])]
 		},
-		boxedExpression: { additionalModules: [BoxedExpressionsModule, ...(boxedExpressionEditing ? [BoxedExpressionsEditingModule] : [])] },
+		// the type lists of the views offer the data types of the file too
+		decisionTable: { additionalModules: [DataTypesModule] },
+		literalExpression: { additionalModules: [DataTypesModule] },
+		boxedExpression: { additionalModules: [BoxedExpressionsModule, DataTypesModule, ...(boxedExpressionEditing ? [BoxedExpressionsEditingModule] : [])] },
 		container: canvas.value,
 		moddleExtensions: {
 			camunda: camundaModdleDescriptor,

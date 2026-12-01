@@ -621,5 +621,25 @@
 	"toastFolderDeleteSuccess": { "title": "Carpeta eliminada", "body": "La carpeta y todo su contenido se han eliminado" },
 	"toastFolderDeleteFail": { "title": "Carpeta", "body": "No se ha podido eliminar la carpeta" },
 	"toastFolderMoveSuccess": { "title": "Movido", "body": "El modelo está ahora en la carpeta elegida" },
-	"toastFolderCopySuccess": { "title": "Copiado", "body": "La copia está ahora en la carpeta elegida" }
+	"toastFolderCopySuccess": { "title": "Copiado", "body": "La copia está ahora en la carpeta elegida" },
+	"dataTypes": {
+		"title": "Tipos de datos",
+		"intro": "Los tipos de datos de este archivo DMN, p. ej. una lista de números. Las decisiones y sus entradas y salidas pueden usarlos como tipo. Solo el plugin DMN de Drools los comprueba; una restricción de tipo convierte el archivo en DMN 1.5.",
+		"empty": "Este archivo aún no tiene tipos de datos.",
+		"name": "Nombre",
+		"baseType": "Tipo base",
+		"noBaseType": "(ninguno)",
+		"collection": "Colección",
+		"allowedValues": "Valores permitidos",
+		"typeConstraint": "Restricción de tipo",
+		"typeConstraintHint": "DMN 1.5: se rechazan los valores fuera de ella, p. ej. [0..120]",
+		"usages": "Usado",
+		"actions": "Acciones",
+		"add": "Añadir tipo de datos",
+		"delete": "Eliminar tipo de datos",
+		"close": "Cerrar",
+		"nameRequired": "Un tipo de datos necesita un nombre.",
+		"nameInvalid": "Un nombre no puede empezar con un dígito ni contener ninguno de ; , : ( ) [ ] { } = < > ! \" @ # $ % & | ^ ~ ` \\ ?",
+		"nameTaken": "Otro tipo de datos tiene este nombre."
+	}
 }

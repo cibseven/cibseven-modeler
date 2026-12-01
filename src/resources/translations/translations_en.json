@@ -621,5 +621,25 @@
 	"toastFolderDeleteSuccess": { "title": "Folder deleted", "body": "The folder and everything in it have been removed" },
 	"toastFolderDeleteFail": { "title": "Folder", "body": "The folder could not be deleted" },
 	"toastFolderMoveSuccess": { "title": "Moved", "body": "The model is now in the folder you chose" },
-	"toastFolderCopySuccess": { "title": "Copied", "body": "The copy is now in the folder you chose" }
+	"toastFolderCopySuccess": { "title": "Copied", "body": "The copy is now in the folder you chose" },
+	"dataTypes": {
+		"title": "Data types",
+		"intro": "The data types of this DMN file, e.g. a list of numbers. Decisions and their inputs and outputs can use them as their type. Only the Drools DMN plugin checks them; a type constraint makes the file DMN 1.5.",
+		"empty": "This file has no data types yet.",
+		"name": "Name",
+		"baseType": "Base type",
+		"noBaseType": "(none)",
+		"collection": "Collection",
+		"allowedValues": "Allowed values",
+		"typeConstraint": "Type constraint",
+		"typeConstraintHint": "DMN 1.5: values outside it are rejected, e.g. [0..120]",
+		"usages": "Used",
+		"actions": "Actions",
+		"add": "Add data type",
+		"delete": "Delete data type",
+		"close": "Close",
+		"nameRequired": "A data type needs a name.",
+		"nameInvalid": "A name cannot start with a digit or contain any of ; , : ( ) [ ] { } = < > ! \" @ # $ % & | ^ ~ ` \\ ?",
+		"nameTaken": "Another data type has this name."
+	}
 }

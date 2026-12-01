@@ -43,6 +43,7 @@ export { default as ModalNewDiagram } from './components/modals/ModalNewDiagram.
 export { default as FolderNameModal } from './components/modals/FolderNameModal.vue'
 export { default as FolderPickerModal } from './components/modals/FolderPickerModal.vue'
 export { default as ScriptEditorModal } from './components/modals/ScriptEditorModal.vue'
+export { default as DataTypesModal } from './components/modals/DataTypesModal.vue'
 export { default as FilesTable } from './components/modeler/FilesTable.vue'
 export { default as StartPage } from './components/modeler/StartPage.vue'
 export { default as MonacoConsole } from './components/monaco/MonacoConsole.vue'
