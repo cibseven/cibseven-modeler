@@ -17,7 +17,8 @@
 import { describe, it, expect } from 'vitest'
 import { DmnModdle } from 'dmn-moddle'
 import dmn13 from 'dmn-moddle/resources/dmn/json/dmn13.json'
-import { dmnModdleExtensions, dmnPackage } from '../../utils/dmnModdleExtension.js'
+import dmndi13 from 'dmn-moddle/resources/dmn/json/dmndi13.json'
+import { dmnModdleExtensions, dmnPackage, dmndiPackage } from '../../utils/dmnModdleExtension.js'
 import { toDmn13, fromDmn13 } from '../../utils/dmnVersion.js'
 
 const literal = (id, text) => `<literalExpression id="${id}"><text>${text}</text></literalExpression>`
@@ -66,17 +67,20 @@ const write = async (moddle, definitions) => fromDmn13((await moddle.toXML(defin
 const decision = (definitions, id) => definitions.drgElement.find(element => element.id === id)
 
 describe('dmnModdleExtensions', () => {
-  it('replaces the DMN 1.3 package of dmn-moddle, which it extends', () => {
-    expect(dmnModdleExtensions).toEqual({ dmn: dmnPackage })
-    expect(dmnPackage.uri).toBe(dmn13.uri)
-    expect(dmnPackage.prefix).toBe('dmn')
-    // every DMN 1.3 type is still there
+  it('replaces the DMN 1.3 and DMNDI 1.3 packages of dmn-moddle, which it extends', () => {
+    expect(dmnModdleExtensions).toEqual({ dmn: dmnPackage, dmndi: dmndiPackage })
+    expect([dmnPackage.uri, dmnPackage.prefix]).toEqual([dmn13.uri, 'dmn'])
+    expect([dmndiPackage.uri, dmndiPackage.prefix]).toEqual([dmndi13.uri, 'dmndi'])
+    // every DMN 1.3 and DMNDI 1.3 type is still there
     expect(dmnPackage.types.map(type => type.name)).toEqual(expect.arrayContaining(dmn13.types.map(type => type.name)))
+    expect(dmndiPackage.types.map(type => type.name)).toEqual(dmndi13.types.map(type => type.name))
   })
 
-  it('does not change the package of dmn-moddle itself', () => {
+  it('does not change the packages of dmn-moddle themselves', () => {
     const itemDefinition = dmn13.types.find(type => type.name === 'ItemDefinition')
     expect(itemDefinition.properties.map(p => p.name)).not.toContain('typeConstraint')
+    const diagram = dmndi13.types.find(type => type.name === 'DMNDiagram')
+    expect(diagram.properties.map(p => p.name)).not.toContain('useAlternativeInputDataShape')
   })
 
   it('leaves the elements out without it, as dmn-js would', async () => {
@@ -147,6 +151,25 @@ describe('dmnModdleExtensions', () => {
       const { rootElement } = await read(moddle, DMN15)
       const xml = await write(moddle, rootElement)
       expect(xml.indexOf('<typeRef>number</typeRef>')).toBeLessThan(xml.indexOf('<typeConstraint'))
+    })
+
+    // DMNDI 1.5 added only this attribute. Unknown, it would be a warning, which opens the file view only
+    it('reads and keeps the useAlternativeInputDataShape of a DMNDI 1.5 diagram', async () => {
+      const withDiagram = DMN15
+        .replace('<definitions xmlns=', '<definitions xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns=')
+        .replace('</definitions>', `  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="Diagram" useAlternativeInputDataShape="true">
+      <dmndi:DMNShape id="ChildrenShape" dmnElementRef="children"><dc:Bounds height="80" width="180" x="160" y="100" /></dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>`)
+      const { rootElement, warnings } = await read(moddle, withDiagram)
+      expect(warnings).toEqual([])
+      expect(rootElement.dmnDI.diagrams[0].useAlternativeInputDataShape).toBe(true)
+
+      const xml = await write(moddle, rootElement)
+      expect(xml).toMatch(/<dmndi:DMNDiagram id="Diagram" useAlternativeInputDataShape="true">/)
+      expect(xml).toContain('xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/"')
     })
 
     it('reads what it wrote as it read the original', async () => {
