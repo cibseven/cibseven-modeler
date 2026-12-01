@@ -59,3 +59,31 @@
 .dmn-boxed-expression-container .cib-boxed-value > .cib-boxed-expression {
   height: 100%;
 }
+
+/* editing (BoxedExpressionsEditingModule): the kind of each part above it, the FEEL editor of dmn-js
+   in it, without the height dmn-js gives a literal expression that fills the view */
+.dmn-boxed-expression-container .cib-boxed-editing > .cib-boxed-row > .cib-boxed-value {
+  display: flex;
+  flex-direction: column;
+}
+
+.dmn-boxed-expression-container .cib-boxed-editing .cib-boxed-kind {
+  align-self: flex-start;
+  margin: 6px var(--padding) 0;
+  font-size: 12px;
+}
+
+.dmn-boxed-expression-container .cib-boxed-editing .cib-boxed-value .textarea {
+  min-height: 0;
+}
+
+.dmn-boxed-expression-container .cib-boxed-editing .cib-boxed-variable-input {
+  margin: 6px var(--padding);
+  font-family: var(--boxed-expression-font-family-monospace);
+}
+
+.dmn-boxed-expression-container .cib-boxed-editing .cib-boxed-type-input {
+  margin-top: 6px;
+  font-weight: normal;
+  min-width: 140px;
+}

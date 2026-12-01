@@ -60,10 +60,32 @@ export const fromDmn13 = (xml, version) => {
   return replaceNamespaces(xml, NAMESPACE_DATES['1.3'], NAMESPACE_DATES[version])
 }
 
+// What a newer DMN version added, as dmn-js writes it: in the DMN 1.3 namespace, which is the default
+// one or has the dmn prefix. A file with them is no valid file of an older version.
+const DMN15_CONTENT = /<(?:dmn:)?typeConstraint[\s>/]|\suseAlternativeInputDataShape=/
+const DMN14_CONTENT = /<(?:dmn:)?(?:conditional|filter|for|every|some)[\s>/]/
+const VERSIONS = ['1.3', '1.4', '1.5']
+
+/**
+ * The oldest DMN version a file can be saved in.
+ * @param {string} xml DMN 1.3 XML as dmn-js writes it
+ * @returns {'1.3' | '1.4' | '1.5'}
+ */
+export const requiredVersion = xml => DMN15_CONTENT.test(xml) ? '1.5' : DMN14_CONTENT.test(xml) ? '1.4' : '1.3'
+
+/** The newer of the version a file was read in and the one its content needs; null stays as read. */
+export const versionToSave = (readVersion, xml) => {
+  const required = requiredVersion(xml)
+  if (required === '1.3') return readVersion
+  return VERSIONS.indexOf(readVersion) >= VERSIONS.indexOf(required) ? readVersion : required
+}
+
 /**
  * Lets a dmn-js modeler open and save DMN 1.4 and 1.5 files. Every import goes through toDmn13 and
  * every saveXML gives the result the namespaces of the version that was read, so a DMN 1.5 file
- * stays DMN 1.5. dmn-js leaves out elements DMN 1.3 doesn't know and reports them as warnings.
+ * stays DMN 1.5. A file that got content of a newer version, such as a boxed conditional in a DMN 1.3
+ * file, is saved in that version. dmn-js leaves out elements DMN 1.3 doesn't know and reports them as
+ * warnings.
  * @param {object} modeler a dmn-js Modeler or Viewer
  * @param {(result: { version: string | null, error: Error | undefined, warnings: Array }) => void} [onImport]
  *   called when an import is done
@@ -75,6 +97,6 @@ export const mapDmnVersions = (modeler, onImport) => {
     version = result.version
     return result.xml
   })
-  modeler.on('saveXML.serialized', ({ xml }) => fromDmn13(xml, version))
+  modeler.on('saveXML.serialized', ({ xml }) => fromDmn13(xml, versionToSave(version, xml)))
   modeler.on('import.done', ({ error, warnings }) => onImport?.({ version, error, warnings: warnings ?? [] }))
 }

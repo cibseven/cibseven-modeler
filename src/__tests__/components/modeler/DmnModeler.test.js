@@ -121,7 +121,7 @@ const layoutStubs = {
   MenuActionButtons: { template: '<div><slot name="leftButtons" /><slot name="rightButtons" /></div>' },
 }
 
-function mountDmnModeler(props = {}) {
+function mountDmnModeler(props = {}, provide = {}) {
   return mount(DmnModeler, {
     props: {
       xml: '',
@@ -135,6 +135,7 @@ function mountDmnModeler(props = {}) {
     global: {
       stubs: layoutStubs,
       mocks: { $t: (k) => k },
+      provide,
     },
   })
 }
@@ -324,6 +325,39 @@ describe('DmnModeler', () => {
       mountDmnModeler()
       await flushPromises()
       expect(DmnJS.mock.calls[0][0].moddleExtensions).toEqual({ camunda: {}, dmn: dmnPackage, dmndi: dmndiPackage })
+    })
+
+    // Only the Drools DMN plugin evaluates DMN 1.4 boxed expressions: creating and editing them is switched on in the config
+    describe('boxed expressions of DMN 1.4', () => {
+      const optionsWith = async provide => {
+        const DmnJS = (await import('dmn-js/lib/Modeler')).default
+        DmnJS.mockClear()
+        mountDmnModeler({}, provide)
+        await flushPromises()
+        return DmnJS.mock.calls[0][0]
+      }
+
+      it('shows them read-only by default', async () => {
+        const { BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionsReplaceModule } = await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const options = await optionsWith({})
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule])
+        expect(options.drd.additionalModules).toContain(BoxedExpressionsDrillDownModule)
+        expect(options.drd.additionalModules).not.toContain(BoxedExpressionsReplaceModule)
+      })
+
+      it.each([[false], ['true'], [undefined]])('stays read-only for dmnBoxedExpressionEditing %s', async value => {
+        const { BoxedExpressionsModule } = await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const options = await optionsWith({ config: { modeler: { dmnBoxedExpressionEditing: value } } })
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule])
+      })
+
+      it('lets them be created and edited where config.modeler.dmnBoxedExpressionEditing is true', async () => {
+        const { BoxedExpressionsModule, BoxedExpressionsEditingModule, BoxedExpressionsReplaceModule } =
+          await import('../../../components/modeler/boxed-expressions/BoxedExpressions.js')
+        const options = await optionsWith({ config: { modeler: { dmnBoxedExpressionEditing: true } } })
+        expect(options.boxedExpression.additionalModules).toEqual([BoxedExpressionsModule, BoxedExpressionsEditingModule])
+        expect(options.drd.additionalModules).toContain(BoxedExpressionsReplaceModule)
+      })
     })
 
     it('creates DmnJS modeler on mount', async () => {

@@ -123,7 +123,10 @@ import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
 import { mapDmnVersions, isNewerThanDmn13 } from '../../utils/dmnVersion.js'
 import { dmnModdleExtensions } from '../../utils/dmnModdleExtension.js'
-import { BoxedExpressionsModule, BoxedExpressionsDrillDownModule, withBoxedExpressionViews } from './boxed-expressions/BoxedExpressions.js'
+import {
+	BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionsEditingModule, BoxedExpressionsReplaceModule, withBoxedExpressionViews
+} from './boxed-expressions/BoxedExpressions.js'
+
 
 const DmnModelerWithBoxedExpressions = withBoxedExpressionViews(DmnJS)
 
@@ -253,6 +256,8 @@ const VersionButtonComponent = inject('versionButtonComponent', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const autosaveOptions = inject('autosaveOptions', null)
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
+// The app config: config.modeler.dmnBoxedExpressionEditing switches on creating and editing DMN 1.4 boxed expressions
+const config = inject('config', {})
 const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 
 provide('loadVersionHook', async (xml, version) => {
@@ -271,13 +276,16 @@ let stopFieldGuard = null
 
 onMounted(async () => {
 	stopFieldGuard = guardFieldEditing(containerModeler.value, () => props.readOnly)
+	// The boxed expressions of DMN 1.4 are shown; created and edited only where switched on, as only the
+	// Drools DMN plugin evaluates them
+	const boxedExpressionEditing = config.modeler?.dmnBoxedExpressionEditing === true
 	dmnModeler = new DmnModelerWithBoxedExpressions({
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
-			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, BoxedExpressionsDrillDownModule]
+			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, BoxedExpressionsDrillDownModule,
+				...(boxedExpressionEditing ? [BoxedExpressionsReplaceModule] : [])]
 		},
-		// the boxed expressions of DMN 1.4, read-only
-		boxedExpression: { additionalModules: [BoxedExpressionsModule] },
+		boxedExpression: { additionalModules: [BoxedExpressionsModule, ...(boxedExpressionEditing ? [BoxedExpressionsEditingModule] : [])] },
 		container: canvas.value,
 		moddleExtensions: {
 			camunda: camundaModdleDescriptor,

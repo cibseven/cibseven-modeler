@@ -17,7 +17,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { DmnModdle } from 'dmn-moddle'
 import EventBus from 'diagram-js/lib/core/EventBus'
-import { toDmn13, fromDmn13, isNewerThanDmn13, mapDmnVersions } from '../../utils/dmnVersion.js'
+import { toDmn13, fromDmn13, isNewerThanDmn13, mapDmnVersions, requiredVersion, versionToSave } from '../../utils/dmnVersion.js'
 
 const DMN13 = '20191111'
 const DMN14 = '20211108'
@@ -145,6 +145,37 @@ const createModeler = () => {
   }
 }
 
+describe('requiredVersion', () => {
+  it.each([
+    ['nothing newer', '<definitions><decision id="d"><literalExpression /></decision></definitions>', '1.3'],
+    ['a conditional', '<decision id="d"><conditional id="c">', '1.4'],
+    ['a filter with the dmn prefix', '<dmn:decision id="d"><dmn:filter>', '1.4'],
+    ['an empty for', '<for/>', '1.4'],
+    ['every and some', '<every id="e" iteratorVariable="x"><some id="s">', '1.4'],
+    ['a type constraint', '<itemDefinition><typeConstraint>', '1.5'],
+    ['a type constraint and a conditional', '<conditional><typeConstraint>', '1.5'],
+    ['the alternative input data shape', '<dmndi:DMNDiagram id="x" useAlternativeInputDataShape="true">', '1.5'],
+    // names that only start like one of the elements
+    ['a format and a forms element', '<camunda:formKey /><format /><forest>', '1.3'],
+  ])('needs DMN %s for %s', (name, xml, version) => {
+    expect(requiredVersion(xml)).toBe(version)
+  })
+})
+
+describe('versionToSave', () => {
+  it.each([
+    ['1.3', '<conditional>', '1.4'],
+    ['1.3', '<typeConstraint>', '1.5'],
+    ['1.4', '<typeConstraint>', '1.5'],
+    ['1.5', '<conditional>', '1.5'],
+    ['1.4', '<decision>', '1.4'],
+    [null, '<decision>', null],
+    [null, '<conditional>', '1.4'],
+  ])('saves a file read as %s with %s as %s', (readVersion, xml, version) => {
+    expect(versionToSave(readVersion, xml)).toBe(version)
+  })
+})
+
 describe('mapDmnVersions', () => {
   it('cannot import a DMN 1.5 file without it', async () => {
     await expect(createModeler().importXML(dmn(DMN15))).rejects.toThrow(/failed to parse document as <dmn:Definitions>/)
@@ -189,6 +220,51 @@ describe('mapDmnVersions', () => {
 
     expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${DMN13}/DMNDI/"`)
     expect(xml).not.toContain(`${DMN14}/DMNDI/`)
+  })
+
+  // A boxed conditional or a type constraint does not exist in DMN 1.3: the engine rejects such a DMN 1.3 file
+  describe('a file that got content of a newer DMN version', () => {
+    const listenersOf = () => {
+      const listeners = {}
+      const modeler = { on: (event, listener) => { listeners[event] = listener } }
+      mapDmnVersions(modeler)
+      return listeners
+    }
+    const withContent = (date, content) => dmn(date).replace('</definitions>', `${content}\n</definitions>`)
+    const CONDITIONAL_DECISION = '<decision id="d" name="d"><conditional id="c" /></decision>'
+    const ITEM_DEFINITION = '<itemDefinition id="t" name="t"><typeConstraint><text>[0..9]</text></typeConstraint></itemDefinition>'
+
+    it.each([
+      ['a DMN 1.3 file with a boxed conditional', DMN13, CONDITIONAL_DECISION, DMN14, DMN13],
+      ['a DMN 1.3 file with a type constraint', DMN13, ITEM_DEFINITION, DMN15, DMN15],
+      ['a DMN 1.4 file with a type constraint', DMN14, ITEM_DEFINITION, DMN15, DMN15],
+      ['a DMN 1.5 file with a boxed conditional', DMN15, CONDITIONAL_DECISION, DMN15, DMN15],
+      ['a DMN 1.4 file with a boxed conditional', DMN14, CONDITIONAL_DECISION, DMN14, DMN13],
+    ])('saves %s in the version it needs', (name, fileDate, content, modelDate, dmndiDate) => {
+      const listeners = listenersOf()
+      const importable = listeners['import.parse.start']({ xml: dmn(fileDate) })
+
+      // what dmn-js writes: the DMN 1.3 namespaces, with the new content
+      const xml = listeners['saveXML.serialized']({ xml: withContent(DMN13, content).replace(dmn(DMN13), importable) })
+
+      expect(xml).toContain(`xmlns="https://www.omg.org/spec/DMN/${modelDate}/MODEL/"`)
+      expect(xml).toContain(`xmlns:dmndi="https://www.omg.org/spec/DMN/${dmndiDate}/DMNDI/"`)
+    })
+
+    it('saves a file dmn-migrate converted (no version) with a boxed conditional as DMN 1.4', () => {
+      const listeners = listenersOf()
+      listeners['import.parse.start']({ xml: '<definitions xmlns="http://www.omg.org/spec/DMN/20151101/dmn.xsd" id="d" />' })
+
+      const xml = listeners['saveXML.serialized']({ xml: withContent(DMN13, CONDITIONAL_DECISION) })
+
+      expect(xml).toContain(`xmlns="https://www.omg.org/spec/DMN/${DMN14}/MODEL/"`)
+    })
+
+    it('leaves a DMN 1.3 file without such content DMN 1.3', () => {
+      const listeners = listenersOf()
+      listeners['import.parse.start']({ xml: dmn(DMN13) })
+      expect(listeners['saveXML.serialized']({ xml: dmn(DMN13) })).toBe(dmn(DMN13))
+    })
   })
 
   it('saves a DMN 1.3 file as DMN 1.3 after a DMN 1.5 file was open before', async () => {

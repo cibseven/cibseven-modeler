@@ -20,7 +20,8 @@ import DmnJS from 'dmn-js/lib/Modeler'
 import { dmnModdleExtensions } from '../../../utils/dmnModdleExtension.js'
 import { toDmn13 } from '../../../utils/dmnVersion.js'
 import {
-	isDmn14BoxedExpression, rowsOf, BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionDrillDown, withBoxedExpressionViews
+	isDmn14BoxedExpression, rowsOf, BoxedExpressionsModule, BoxedExpressionsDrillDownModule, BoxedExpressionDrillDown, withBoxedExpressionViews,
+	BoxedExpressionsEditingModule, BoxedExpressionReplaceMenu, BoxedExpressionsReplaceModule, createBoxedExpression, KINDS
 } from '../../../components/modeler/boxed-expressions/BoxedExpressions.js'
 
 const literal = text => `<literalExpression><text>${text}</text></literalExpression>`
@@ -226,6 +227,186 @@ describe('BoxedExpressions', () => {
 			const view = await open('price')
 			expect(view.querySelector('.element-properties .element-name').value).toBe('Group price')
 			expect(view.querySelector('.element-variable-name').textContent).toContain('price')
+		})
+	})
+
+	describe('createBoxedExpression', () => {
+		const moddle = () => {
+			const instance = new DmnModdle(dmnModdleExtensions)
+			let next = 0
+			instance.ids = { nextPrefixed: prefix => `${prefix}${++next}` }
+			return instance
+		}
+
+		it.each(KINDS.map(kind => [kind.type, kind]))('creates a %s with an empty literal expression in each part', (type, kind) => {
+			const expression = createBoxedExpression(moddle(), type)
+
+			expect(expression.$type).toBe(type)
+			expect(expression.id).toMatch(new RegExp(`^${type.split(':')[1]}_`))
+			for (const part of kind.parts) {
+				expect(expression[part].$parent).toBe(expression)
+				expect(expression[part].value.$type).toBe('dmn:LiteralExpression')
+				expect(expression[part].value.text).toBe('')
+				expect(expression[part].value.$parent).toBe(expression[part])
+			}
+			expect(expression.iteratorVariable).toBe(kind.iterator ? 'item' : undefined)
+		})
+
+		it('makes the collection of an iterator typed, the one of a filter not', () => {
+			expect(createBoxedExpression(moddle(), 'dmn:For').in.$type).toBe('dmn:TypedChildExpression')
+			expect(createBoxedExpression(moddle(), 'dmn:Filter').in.$type).toBe('dmn:ChildExpression')
+		})
+
+		it('creates elements without ids where the moddle has no id generator', () => {
+			expect(createBoxedExpression(new DmnModdle(dmnModdleExtensions), 'dmn:Conditional').id).toBeUndefined()
+		})
+	})
+
+	describe('BoxedExpressionReplaceMenu', () => {
+		const setUp = (allowed = true) => {
+			const popupMenu = { registerProvider: vi.fn() }
+			const drdFactory = { create: (type, attrs) => ({ $type: type, ...attrs }) }
+			const moddle = new DmnModdle(dmnModdleExtensions)
+			const replace = { replaceElement: vi.fn(() => 'replaced') }
+			const rules = { allowed: vi.fn(() => allowed) }
+			const menu = new BoxedExpressionReplaceMenu(popupMenu, drdFactory, moddle, replace, rules, label => `t:${label}`)
+			return { menu, popupMenu, replace, rules }
+		}
+
+		it('adds itself to the menu that changes what a decision is', () => {
+			const { menu, popupMenu } = setUp()
+			expect(popupMenu.registerProvider).toHaveBeenCalledWith('dmn-replace', menu)
+			expect(BoxedExpressionsReplaceModule.cibBoxedExpressionReplaceMenu).toEqual(['type', BoxedExpressionReplaceMenu])
+		})
+
+		it('offers every boxed expression of DMN 1.4 but the one the decision is', async () => {
+			const { menu } = setUp()
+			const decisions = await readDecisions()
+			const entries = menu.getPopupMenuEntries({ businessObject: decisions.price })
+			expect(Object.keys(entries)).toEqual(['replace-with-filter', 'replace-with-for', 'replace-with-every', 'replace-with-some'])
+			expect(entries['replace-with-for']).toMatchObject({ label: 't:For', className: 'dmn-icon-literal-expression' })
+			expect(Object.keys(menu.getPopupMenuEntries({ businessObject: decisions.table }))).toHaveLength(5)
+		})
+
+		it('offers nothing for other elements or where the decision may not be replaced', async () => {
+			expect(setUp().menu.getPopupMenuEntries({ businessObject: { $instanceOf: () => false } })).toEqual({})
+			expect(setUp(false).menu.getPopupMenuEntries({ businessObject: (await readDecisions()).table })).toEqual({})
+		})
+
+		it('replaces the decision with one of the same name that has the boxed expression and a result variable', async () => {
+			const { menu, replace } = setUp()
+			const element = { businessObject: (await readDecisions()).table, width: 180, height: 80 }
+
+			expect(menu.getPopupMenuEntries(element)['replace-with-every'].action()).toBe('replaced')
+
+			const [replaced, { type, businessObject, width, height }] = replace.replaceElement.mock.calls[0]
+			expect(replaced).toBe(element)
+			expect([type, width, height]).toEqual(['dmn:Decision', 180, 80])
+			expect(businessObject.name).toBe('Table')
+			expect(businessObject.decisionLogic.$type).toBe('dmn:Every')
+			expect(businessObject.decisionLogic.$parent).toBe(businessObject)
+			expect(businessObject.variable).toMatchObject({ $type: 'dmn:InformationItem', name: 'Table', $parent: businessObject })
+		})
+	})
+
+	// the dmn-js modeler with the editing module: the parts of a boxed expression can be changed, and undone
+	describe('editing in the dmn-js modeler', () => {
+		let container
+		let modeler
+
+		beforeEach(async () => {
+			container = document.createElement('div')
+			document.body.appendChild(container)
+			modeler = new (withBoxedExpressionViews(DmnJS))({
+				container,
+				moddleExtensions: dmnModdleExtensions,
+				boxedExpression: { additionalModules: [BoxedExpressionsModule, BoxedExpressionsEditingModule] }
+			})
+			await modeler.importXML(toDmn13(DMN14).xml)
+		})
+
+		afterEach(() => {
+			modeler.destroy()
+			container.remove()
+		})
+
+		const open = async id => {
+			await modeler.open(modeler.getViews().find(view => view.element.id === id))
+			return container.querySelector('.dmn-boxed-expression-container')
+		}
+		const decision = id => modeler.getDefinitions().drgElement.find(element => element.id === id)
+		const kindSelects = box => [...box.querySelectorAll(':scope > .cib-boxed-row > .cib-boxed-value > .cib-boxed-kind')]
+		const change = (element, value, event = 'change') => {
+			element.value = value
+			element.dispatchEvent(new Event(event, { bubbles: true }))
+		}
+
+		it('edits each part with the FEEL editor of dmn-js and says what the part is', async () => {
+			const box = (await open('price')).querySelector('.cib-boxed-conditional')
+			expect(box.classList).toContain('cib-boxed-editing')
+			expect(kindSelects(box).map(select => select.value))
+				.toEqual(['literal', 'literal', 'literal'])
+			expect(box.querySelectorAll('[contenteditable="true"]')).toHaveLength(3)
+			expect(box.textContent).toContain('sum(prices) * 0.8')
+		})
+
+		it('turns a part into another boxed expression, which can be undone', async () => {
+			const view = await open('price')
+			const [, then] = kindSelects(view.querySelector('.cib-boxed-conditional'))
+
+			change(then, 'filter')
+
+			const thenPart = decision('price').decisionLogic.then
+			expect(thenPart.value.$type).toBe('dmn:Filter')
+			expect(thenPart.value.$parent).toBe(thenPart)
+			expect(view.querySelector('.cib-boxed-conditional .cib-boxed-filter')).not.toBeNull()
+
+			modeler.getActiveViewer().get('commandStack').undo()
+
+			expect(decision('price').decisionLogic.then.value.text).toBe('sum(prices) * 0.8')
+			expect(view.querySelector('.cib-boxed-conditional .cib-boxed-filter')).toBeNull()
+		})
+
+		it('turns a nested boxed expression back into a literal expression', async () => {
+			const view = await open('prices')
+			const returnKind = kindSelects(view.querySelector('.cib-boxed-for')).pop()
+			expect(returnKind.value).toBe('conditional')
+
+			change(returnKind, 'literal')
+
+			expect(decision('prices').decisionLogic.return.value).toMatchObject({ $type: 'dmn:LiteralExpression', text: '' })
+		})
+
+		it('changes nothing when the kind a part already is is chosen', async () => {
+			const view = await open('price')
+			const before = decision('price').decisionLogic.if.value
+			change(view.querySelector('.cib-boxed-kind'), 'literal')
+			expect(decision('price').decisionLogic.if.value).toBe(before)
+		})
+
+		it('renames the iterator variable', async () => {
+			const view = await open('prices')
+			change(view.querySelector('.cib-boxed-variable-input'), 'member')
+			expect(decision('prices').decisionLogic.iteratorVariable).toBe('member')
+		})
+
+		it('sets and clears the type of the collection of an iterator', async () => {
+			const view = await open('prices')
+			const input = view.querySelector('.cib-boxed-type-input input')
+			expect(input.value).toBe('tNumberList')
+
+			change(input, 'number', 'input')
+			expect(decision('prices').decisionLogic.in.typeRef).toBe('number')
+
+			change(input, '', 'input')
+			expect(decision('prices').decisionLogic.in.typeRef).toBeUndefined()
+		})
+
+		it('shows a part that has no expression as a dash, without a kind to choose', async () => {
+			const view = await open('unfinished')
+			const rows = view.querySelectorAll('.cib-boxed-filter > .cib-boxed-row')
+			expect(rows[1].querySelector('.cib-boxed-kind')).toBeNull()
+			expect(rows[1].textContent).toContain('–')
 		})
 	})
 })
