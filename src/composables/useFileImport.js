@@ -279,6 +279,8 @@ export default function useFileImport({
       await nextTick()
       tabNavList.value[openIdx].isSaved = true
       tabNavList.value[openIdx].canSave = !!failure
+      // The import replaces a snapshot the tab may have shown
+      tabNavList.value[openIdx].changedVersion = false
       if (!isBatch) await switchTabFromTabNav(openIdx)
     }
     if (failure) throw failure

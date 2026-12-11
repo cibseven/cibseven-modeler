@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 
 import useTabManager from '../../composables/useTabManager.js'
+import { TAB_STORAGE_KEY } from '../../constants/diagramTypes.js'
 
 describe('useTabManager', () => {
   beforeEach(() => {
@@ -90,6 +91,23 @@ describe('useTabManager', () => {
       
       expect(copyTab.canSave).toBe(false)
       expect(copyTab.sessionId).toBeNull()
+    })
+
+    // After a reload the tab loads the stored model, so a snapshot opened before is not unsaved
+    it('stores a tab without its edit or opened-snapshot state, and only saved tabs', () => {
+      const composable = useTabManager(createMockModelerRef())
+      composable.tabNavList.value = [
+        { id: 'p1', isSaved: true, canSave: true, changedVersion: true, sessionId: 's1' },
+        { id: 'new', isSaved: false, canSave: true },
+      ]
+
+      composable._saveTabNavSavedLocalStorage()
+
+      expect(JSON.parse(localStorage.getItem(TAB_STORAGE_KEY))).toEqual([
+        { id: 'p1', isSaved: true, canSave: false, changedVersion: false, sessionId: null, isModelerVisible: false, isEditorVisible: false },
+      ])
+      // The open tab keeps its state
+      expect(composable.tabNavList.value[0].changedVersion).toBe(true)
     })
 
     it('returns composable with save method', () => {

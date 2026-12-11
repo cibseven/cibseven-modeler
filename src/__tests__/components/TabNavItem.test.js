@@ -48,6 +48,12 @@ describe('TabNavItem accessibility', () => {
         expect(mountItem().find('.unsaved-dot').exists()).toBe(false)
     })
 
+    // Opening an older snapshot is unsaved until it is saved, as the leave dialog counts it
+    it('marks a snapshot that was opened and not saved', () => {
+        const item = mountItem({ tabNavList: { type: 'bpmn-c7', canSave: false, changedVersion: true } })
+        expect(item.find('.unsaved-dot').exists()).toBe(true)
+    })
+
     // jsdom applies no component styles, so the size is read from the rule itself
     it('draws the unsaved dot 0.625rem wide and high', () => {
         const rule = tabNavItemSource.match(/\.unsaved-dot \{([^}]*)\}/)[1]
@@ -119,6 +125,14 @@ describe('TabNavItem closeTab', () => {
 
     it('asks for confirmation instead of closing when there are unsaved changes', async () => {
         const w = mountItem({ tabNavList: { type: 'bpmn-c7', canSave: true } })
+        w.vm.closeTab()
+        await flushPromises()
+        expect(w.emitted('showModalMessage')).toEqual([[0]])
+        expect(w.emitted('removeSelectedTab')).toBeUndefined()
+    })
+
+    it('asks for confirmation before closing a snapshot that was opened and not saved', async () => {
+        const w = mountItem({ tabNavList: { type: 'form', canSave: false, changedVersion: true } })
         w.vm.closeTab()
         await flushPromises()
         expect(w.emitted('showModalMessage')).toEqual([[0]])

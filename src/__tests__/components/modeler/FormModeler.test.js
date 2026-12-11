@@ -36,6 +36,7 @@ const formMocks = vi.hoisted(() => {
     scheduleAutosave: vi.fn(),
     getFormHistoryList: vi.fn().mockResolvedValue(null),
     changeActiveVersion: vi.fn(),
+    isStoredVersion: vi.fn().mockResolvedValue(false),
     formHistoryListComp: { value: null },
     activeVersion: { value: -1 },
     formEditor,
@@ -173,9 +174,16 @@ describe('FormModeler', () => {
 
       expect(formMocks.importJson).toHaveBeenCalledWith({ id: 'form1', components: [] })
       expect(formMocks.changeActiveVersion).toHaveBeenCalledWith(2)
+      expect(formMocks.isStoredVersion).toHaveBeenCalledWith(2)
       expect(wrapper.emitted('toggleVersionNotSaved')?.at(-1)).toEqual([true, 0])
       // Saving waits for a real edit, as it does after loading a diagram version
       expect(wrapper.emitted('toggleEnableSave')?.at(-1)).toEqual([false, 0])
+
+      // The newest snapshot is the stored form, so opening it leaves nothing to save
+      formMocks.isStoredVersion.mockResolvedValueOnce(true)
+      await loadVersion({ id: 'form1', components: [] }, 3)
+      expect(wrapper.emitted('toggleVersionNotSaved')?.at(-1)).toEqual([false, 0])
+      expect(formMocks.changeActiveVersion).toHaveBeenLastCalledWith(3)
     })
 
     /** Comparing needs two states to compare, as it does for diagrams. */

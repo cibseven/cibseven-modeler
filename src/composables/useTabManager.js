@@ -38,6 +38,8 @@ export default function useTabManager(modelerRef) {
     const copyTabNavList = tabNavList.value.map(element => ({ ...element }))
     const filteredTabNavList = copyTabNavList.filter(element => {
       element.canSave = false
+      // A restored tab loads the stored model, not a snapshot opened before the reload
+      element.changedVersion = false
       element.isModelerVisible = false
       element.isEditorVisible = false
       element.sessionId = null

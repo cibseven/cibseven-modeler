@@ -16,6 +16,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { ref, inject } from 'vue'
 
 const dmnInstance = vi.hoisted(() => {
   const canvas = { zoom: vi.fn() }
@@ -62,6 +63,7 @@ const modelerMocks = vi.hoisted(() => ({
   isConsoleOpen: { value: false },
   processHistoryListComp: { value: [] },
   changeActiveVersion: vi.fn(),
+  isStoredVersion: vi.fn().mockResolvedValue(false),
   activeVersion: { value: -1 },
   toggleVersionNotSaved: vi.fn(),
   toggleEnableSave: vi.fn(),
@@ -330,6 +332,54 @@ describe('DmnModeler', () => {
       const wrapper = mountDmnModeler()
       await flushPromises()
       expect(wrapper.vm.togglePropertiesPanel).toBeDefined()
+    })
+  })
+
+  // The enterprise version button opens a snapshot through this hook
+  describe('loadVersionHook', () => {
+    const originalHistory = modelerMocks.processHistoryListComp
+    let loadVersion = null
+    const versionButton = {
+      name: 'VersionButtonStub',
+      setup() {
+        loadVersion = inject('loadVersionHook', null)
+        return () => null
+      },
+    }
+    const mountWithVersionButton = () => mount(DmnModeler, {
+      props: { xml: '', tabElementIndex: 0, tabElement: defaultTabElement, isModelerVisible: false, isActiveTab: true, consoleErrors: '' },
+      global: { stubs: layoutStubs, mocks: { $t: (k) => k }, provide: { versionButtonComponent: versionButton } },
+    })
+
+    beforeEach(() => {
+      loadVersion = null
+      modelerMocks.processHistoryListComp = ref([{ version: 3 }, { version: 2 }])
+    })
+    afterEach(() => { modelerMocks.processHistoryListComp = originalHistory })
+
+    it('marks an older snapshot as not saved and keeps save waiting for an edit', async () => {
+      mountWithVersionButton()
+      await flushPromises()
+
+      await loadVersion('<definitions id="v2"/>', 2)
+
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
+      expect(modelerMocks.isStoredVersion).toHaveBeenCalledWith(2)
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+      expect(modelerMocks.toggleEnableSave).toHaveBeenLastCalledWith(false, 0)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(2)
+    })
+
+    it('leaves the tab clean when the newest snapshot, the stored one, is opened', async () => {
+      modelerMocks.isStoredVersion.mockResolvedValueOnce(true)
+      mountWithVersionButton()
+      await flushPromises()
+
+      await loadVersion('<definitions id="v3"/>', 3)
+
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(false, 0)
+      expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalledWith(true, 0)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(3)
     })
   })
 })

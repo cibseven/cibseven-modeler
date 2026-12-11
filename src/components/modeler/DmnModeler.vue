@@ -220,6 +220,7 @@ const {
 	isConsoleOpen,
 	processHistoryListComp,
 	changeActiveVersion,
+	isStoredVersion,
 	activeVersion,
 	toggleVersionNotSaved,
 	toggleEnableSave,
@@ -236,7 +237,7 @@ const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 provide('loadVersionHook', async (xml, version) => {
 	const migratedXml = await migrateDiagram(xml)
 	await validate(dmnModeler, migratedXml)
-	toggleVersionNotSaved(true, props.tabElementIndex)
+	toggleVersionNotSaved(!(await isStoredVersion(version)), props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

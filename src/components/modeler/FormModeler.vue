@@ -126,13 +126,14 @@ const emit = defineEmits([
 	'updateStoredLocalStorageTabNavList',
 ])
 const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXmlAfterUpdate, restartFormJs, destroyFormJs, getFormId, formEditor,
-	formHistoryListComp, activeVersion, changeActiveVersion, scheduleAutosave } = useForm(props, emit, canvas, propertyPanel)
+	formHistoryListComp, activeVersion, changeActiveVersion, isStoredVersion, scheduleAutosave } = useForm(props, emit, canvas, propertyPanel)
 
 // Restoring loads the snapshot into the editor and becomes the newest version once it is
-// saved, so saving waits for an edit, as it does after loading a diagram version
+// saved, so saving waits for an edit, as it does after loading a diagram version.
+// The newest snapshot is what is already stored, so opening it changes nothing
 provide('loadVersionHook', async (schema, version) => {
 	await importJson(schema)
-	emit('toggleVersionNotSaved', true, props.tabElementIndex)
+	emit('toggleVersionNotSaved', !(await isStoredVersion(version)), props.tabElementIndex)
 	emit('toggleEnableSave', false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

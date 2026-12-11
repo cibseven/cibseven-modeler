@@ -301,6 +301,7 @@ const {
 	toggleEnableSave,
 	saveXmlAfterUpdate,
 	changeActiveVersion,
+	isStoredVersion,
 	//refs for list selector slots
 	activeVersion,
 	processHistoryListComp,
@@ -348,7 +349,7 @@ const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenEle
 
 provide('loadVersionHook', async (xml, version) => {
 	await _openDiagram(xml)
-	toggleVersionNotSaved(true, props.tabElementIndex)
+	toggleVersionNotSaved(!(await isStoredVersion(version)), props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

@@ -21,6 +21,7 @@ import { saveForm, updateForm } from'../services/formService.js'
 import useDiagramSave from './useDiagramSave.js'
 import useAutosave from './useAutosave.js'
 import { guardCommandStack, readOnlyDraggingModule } from '../utils/readOnly.js'
+import { isLatestVersion } from '../utils/unsavedChanges.js'
 
 export default function useForm(props, emit, canvas, propertyPanel) {
     const store = useStore()
@@ -167,6 +168,17 @@ export default function useForm(props, emit, canvas, propertyPanel) {
       return formHistoryListComp.value
     }
 
+    // Whether a snapshot is what is stored. The history is fetched again first, as an import or
+    // a save elsewhere can have stored a newer one since this tab loaded it
+    const isStoredVersion = async version => {
+      try {
+        await getFormHistoryList()
+      } catch {
+        return false
+      }
+      return isLatestVersion(formHistoryListComp.value, version)
+    }
+
     const changeActiveVersion = version => { activeVersion.value = version }
 
     const destroyFormJs = () => {
@@ -239,6 +251,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         getFormId,
         scheduleAutosave,
         getFormHistoryList,
+        isStoredVersion,
         changeActiveVersion,
         formHistoryListComp,
         activeVersion,
