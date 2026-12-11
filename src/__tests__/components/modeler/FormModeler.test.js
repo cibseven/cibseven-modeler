@@ -184,6 +184,17 @@ describe('FormModeler', () => {
       await loadVersion({ id: 'form1', components: [] }, 3)
       expect(wrapper.emitted('toggleVersionNotSaved')?.at(-1)).toEqual([false, 0])
       expect(formMocks.changeActiveVersion).toHaveBeenLastCalledWith(3)
+
+      // The import waits for the history, so an edit made meanwhile is not wiped by resetting canSave
+      formMocks.importJson.mockClear()
+      let answer
+      formMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+      const loading = loadVersion({ id: 'form1', components: [] }, 1)
+      await flushPromises()
+      expect(formMocks.importJson).not.toHaveBeenCalled()
+      answer(false)
+      await loading
+      expect(formMocks.importJson).toHaveBeenCalledWith({ id: 'form1', components: [] })
     })
 
     /** Comparing needs two states to compare, as it does for diagrams. */

@@ -14,8 +14,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { describe, it, expect } from 'vitest'
-import { hasUnsavedChanges, isLatestVersion } from '../../utils/unsavedChanges.js'
+import { describe, it, expect, vi } from 'vitest'
+import { hasUnsavedChanges, isLatestVersion, isStoredVersion } from '../../utils/unsavedChanges.js'
 
 describe('hasUnsavedChanges', () => {
   it('counts an edit and an opened snapshot that is not saved', () => {
@@ -47,5 +47,19 @@ describe('isLatestVersion', () => {
   // Snapshots from before versions were kept all read 0, so 0 names none of them for sure
   it('is false for a version that more than one snapshot carries', () => {
     expect(isLatestVersion([{ version: 0 }, { version: 0 }], 0)).toBe(false)
+  })
+})
+
+describe('isStoredVersion', () => {
+  it('asks the history and checks the version against the newest snapshot', async () => {
+    const fetchHistory = vi.fn().mockResolvedValue([{ version: 4 }, { version: 3 }])
+    expect(await isStoredVersion(fetchHistory, 4)).toBe(true)
+    expect(await isStoredVersion(fetchHistory, 3)).toBe(false)
+    expect(fetchHistory).toHaveBeenCalledTimes(2)
+  })
+
+  it('counts nothing as stored without a history or when it cannot be fetched', async () => {
+    expect(await isStoredVersion(vi.fn().mockResolvedValue(null), 0)).toBe(false)
+    expect(await isStoredVersion(vi.fn().mockRejectedValue(new Error('offline')), 3)).toBe(false)
   })
 })

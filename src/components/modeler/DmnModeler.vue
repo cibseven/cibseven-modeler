@@ -234,10 +234,12 @@ const autosaveOptions = inject('autosaveOptions', null)
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
 const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 
+// The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
+	const stored = await isStoredVersion(version)
 	const migratedXml = await migrateDiagram(xml)
 	await validate(dmnModeler, migratedXml)
-	toggleVersionNotSaved(!(await isStoredVersion(version)), props.tabElementIndex)
+	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

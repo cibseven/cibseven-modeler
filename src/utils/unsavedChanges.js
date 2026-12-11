@@ -18,7 +18,18 @@
 // A tab has unsaved changes after an edit (canSave) or after a snapshot was opened and not yet saved (changedVersion)
 export const hasUnsavedChanges = tab => !!(tab?.canSave || tab?.changedVersion)
 
-// The history lists the newest snapshot first, which is the content already stored. A version
-// number that more than one snapshot carries cannot tell them apart, so it does not count
+// The history lists the newest snapshot first, which is the content already stored. Snapshots
+// from before versions were stored all carry version 0, so a number that more than one snapshot
+// carries cannot tell them apart and does not count
 export const isLatestVersion = (historyList, version) => version !== undefined && historyList?.[0]?.version === version
   && historyList.filter(item => item.version === version).length === 1
+
+// Whether a snapshot is what is stored. The history is fetched again first, as an import or
+// a save elsewhere can have stored a newer one since the tab loaded it
+export const isStoredVersion = async (fetchHistory, version) => {
+  try {
+    return isLatestVersion(await fetchHistory(), version)
+  } catch {
+    return false
+  }
+}

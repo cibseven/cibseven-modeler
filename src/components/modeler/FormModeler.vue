@@ -130,10 +130,12 @@ const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXm
 
 // Restoring loads the snapshot into the editor and becomes the newest version once it is
 // saved, so saving waits for an edit, as it does after loading a diagram version.
-// The newest snapshot is what is already stored, so opening it changes nothing
+// The newest snapshot is what is already stored, so opening it changes nothing. The history is
+// asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (schema, version) => {
+	const stored = await isStoredVersion(version)
 	await importJson(schema)
-	emit('toggleVersionNotSaved', !(await isStoredVersion(version)), props.tabElementIndex)
+	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)
 	emit('toggleEnableSave', false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

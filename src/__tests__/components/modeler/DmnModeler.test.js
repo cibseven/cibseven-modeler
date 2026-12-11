@@ -381,5 +381,22 @@ describe('DmnModeler', () => {
       expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalledWith(true, 0)
       expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(3)
     })
+
+    // An edit made while the history request runs must not be wiped by resetting canSave
+    it('imports the snapshot only once the history has answered', async () => {
+      let answer
+      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+      mountWithVersionButton()
+      await flushPromises()
+
+      const loading = loadVersion('<definitions id="v2"/>', 2)
+      await flushPromises()
+      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
+
+      answer(false)
+      await loading
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+    })
   })
 })
