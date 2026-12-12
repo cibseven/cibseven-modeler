@@ -760,6 +760,20 @@ describe('useFileImport', () => {
             expect(deps.showToastMessage).not.toHaveBeenCalled()
         })
 
+        it('clears an opened snapshot from the tab once Replace stored the import', async () => {
+            const deps = makeDeps()
+            openStoredProcess(deps)
+            deps.tabNavList.value[0].changedVersion = true
+            const { handleFile, resolveConflict } = useFileImport(deps)
+
+            const p = handleFile(fileEvent([{ name: 'a.bpmn', content: bpmn('procA') }]))
+            await waitForModal(deps)
+            resolveConflict('replace')
+            await p
+
+            expect(deps.tabNavList.value[0]).toMatchObject({ isSaved: true, canSave: false, changedVersion: false })
+        })
+
         it('leaves an open form tab with unsaved changes when its Replace fails', async () => {
             m.updateForm.mockRejectedValue(refused('Locked'))
             const deps = makeDeps()

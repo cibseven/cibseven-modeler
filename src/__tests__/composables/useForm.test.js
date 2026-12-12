@@ -232,6 +232,26 @@ describe('useForm', () => {
 
       expect(activeVersion.value).toBe(2)
     })
+
+    /** Opening a snapshot leaves the tab clean only when it is what is stored. */
+    it('fetches the history again to tell whether a snapshot is the stored form', async () => {
+      const fetchFormSnapshotsHook = vi.fn().mockResolvedValue([{ version: 3 }, { version: 2 }])
+      const { isStoredVersion } = withSetup({}, { fetchFormSnapshotsHook })
+      await flushPromises()
+      fetchFormSnapshotsHook.mockResolvedValue([{ version: 4 }, { version: 3 }])
+
+      expect(await isStoredVersion(3)).toBe(false)
+      expect(await isStoredVersion(4)).toBe(true)
+    })
+
+    it('counts nothing as stored when the history cannot be fetched', async () => {
+      const fetchFormSnapshotsHook = vi.fn().mockResolvedValue([{ version: 3 }])
+      const { isStoredVersion } = withSetup({}, { fetchFormSnapshotsHook })
+      await flushPromises()
+      fetchFormSnapshotsHook.mockRejectedValue(new Error('offline'))
+
+      expect(await isStoredVersion(3)).toBe(false)
+    })
   })
 
   describe('save', () => {

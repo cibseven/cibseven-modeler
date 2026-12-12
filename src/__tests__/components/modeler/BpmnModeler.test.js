@@ -16,6 +16,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { ref, inject } from 'vue'
 
 const bpmnInstance = vi.hoisted(() => {
   const canvas = {
@@ -63,6 +64,7 @@ const modelerMocks = vi.hoisted(() => ({
   toggleEnableSave: vi.fn(),
   saveXmlAfterUpdate: vi.fn(),
   changeActiveVersion: vi.fn(),
+  isStoredVersion: vi.fn().mockResolvedValue(false),
   activeVersion: { value: -1 },
   processHistoryListComp: { value: [] },
   isShowModalListSelector: { value: false },
@@ -166,7 +168,7 @@ const layoutStubs = {
   ScriptEditorModal: { template: '<div />' },
 }
 
-function mountBpmnModeler(props = {}) {
+function mountBpmnModeler(props = {}, extraProvides = {}) {
   return mount(BpmnModeler, {
     props: {
       diagramType: 'bpmn-c7',
@@ -187,6 +189,7 @@ function mountBpmnModeler(props = {}) {
         monaco: mockMonaco,
         config: { modeler: {} },
         extraBpmnModules: [],
+        ...extraProvides,
       },
     },
   })
@@ -379,6 +382,67 @@ describe('BpmnModeler', () => {
 
       expect(listener({ element: { id: 'Task_1', type: 'bpmn:Task', businessObject: { $type: 'bpmn:Task' }, di: { bpmnElement: { $type: 'bpmn:Task' } } } })).toBeUndefined()
       await flushPromises()
+    })
+  })
+
+  // The enterprise version button opens a snapshot through this hook
+  describe('loadVersionHook', () => {
+    const originalHistory = modelerMocks.processHistoryListComp
+    let loadVersion = null
+    const versionButton = {
+      name: 'VersionButtonStub',
+      setup() {
+        loadVersion = inject('loadVersionHook', null)
+        return () => null
+      },
+    }
+
+    beforeEach(() => {
+      loadVersion = null
+      modelerMocks.processHistoryListComp = ref([{ version: 3 }, { version: 2 }])
+    })
+    afterEach(() => { modelerMocks.processHistoryListComp = originalHistory })
+
+    it('marks an older snapshot as not saved and keeps save waiting for an edit', async () => {
+      mountBpmnModeler({}, { versionButtonComponent: versionButton })
+      await flushPromises()
+
+      await loadVersion('<bpmn:definitions id="v2"/>', 2)
+
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+      expect(modelerMocks.isStoredVersion).toHaveBeenCalledWith(2)
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+      expect(modelerMocks.toggleEnableSave).toHaveBeenLastCalledWith(false, 0)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(2)
+    })
+
+    it('leaves the tab clean when the newest snapshot, the stored one, is opened', async () => {
+      modelerMocks.isStoredVersion.mockResolvedValueOnce(true)
+      mountBpmnModeler({}, { versionButtonComponent: versionButton })
+      await flushPromises()
+
+      await loadVersion('<bpmn:definitions id="v3"/>', 3)
+
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(false, 0)
+      expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalledWith(true, 0)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(3)
+    })
+
+    // An edit made while the history request runs must not be wiped by resetting canSave
+    it('imports the snapshot only once the history has answered', async () => {
+      let answer
+      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
+      mountBpmnModeler({}, { versionButtonComponent: versionButton })
+      await flushPromises()
+
+      const loading = loadVersion('<bpmn:definitions id="v2"/>', 2)
+      await flushPromises()
+      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+
+      answer(false)
+      await loading
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
     })
   })
 })

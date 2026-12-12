@@ -61,7 +61,7 @@
                     :title="saveTitle"
                     :aria-label="saveTitle"
                     :aria-busy="isSaving"
-                    :disabled="(!props.canSave && !props.tabElement.changedVersion) || isSaving" @click="_saveDiagram">
+                    :disabled="!hasChanges || isSaving" @click="_saveDiagram">
                     <span class="mdi mdi-24px" :class="saveIcon" aria-hidden="true"></span>
                 </button>
                 <!-- What saving offers beyond the button, e.g. autosave, comes from the host as a menu -->
@@ -174,6 +174,7 @@
 import { ref, inject, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DIAGRAM_TYPE, DIAGRAM_FILE_EXT } from '../constants/diagramTypes.js'
+import { hasUnsavedChanges } from '../utils/unsavedChanges.js'
 
 const { t } = useI18n()
 
@@ -199,6 +200,8 @@ const autosaveOptions = inject('autosaveOptions', null)
 const config = inject('config', {})
 const announce = inject('announce', () => {})
 const isBpmnTab = computed(() => props.tabElement.type.startsWith('bpmn'))
+// canSave comes as a prop, which holds the tab's canSave
+const hasChanges = computed(() => hasUnsavedChanges({ ...props.tabElement, canSave: props.canSave }))
 const emit = defineEmits([
     'toggleOutdatedTemplateModal', 
     'openDiagram', 
@@ -319,7 +322,7 @@ const changeWidth = value => {
 const _saveDiagram = async () => {
     if (props.readOnly) return // also Ctrl+S, which comes here rather than through the button
     if (isSaving.value) return // prevent re-entry (e.g. rapid Ctrl+S)
-    if (!props.canSave && !props.tabElement.changedVersion) return // only saves if button is enabled
+    if (!hasChanges.value) return // only saves if button is enabled
     if (!props.isXmlValidated.validation) {
         emit('showToastMessage', { isSuccess: false, toastText: 'toastCantSaveFailValidationXml', bodyTextAlt: props.isXmlValidated.text }) // to pass the text of the error to the toast
         return

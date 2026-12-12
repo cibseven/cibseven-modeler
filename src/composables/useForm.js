@@ -21,6 +21,7 @@ import { saveForm, updateForm } from'../services/formService.js'
 import useDiagramSave from './useDiagramSave.js'
 import useAutosave from './useAutosave.js'
 import { guardCommandStack, readOnlyDraggingModule } from '../utils/readOnly.js'
+import { isStoredVersion as isStoredIn } from '../utils/unsavedChanges.js'
 
 export default function useForm(props, emit, canvas, propertyPanel) {
     const store = useStore()
@@ -167,6 +168,8 @@ export default function useForm(props, emit, canvas, propertyPanel) {
       return formHistoryListComp.value
     }
 
+    const isStoredVersion = version => isStoredIn(getFormHistoryList, version)
+
     const changeActiveVersion = version => { activeVersion.value = version }
 
     const destroyFormJs = () => {
@@ -239,6 +242,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         getFormId,
         scheduleAutosave,
         getFormHistoryList,
+        isStoredVersion,
         changeActiveVersion,
         formHistoryListComp,
         activeVersion,

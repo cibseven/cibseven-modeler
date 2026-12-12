@@ -301,6 +301,7 @@ const {
 	toggleEnableSave,
 	saveXmlAfterUpdate,
 	changeActiveVersion,
+	isStoredVersion,
 	//refs for list selector slots
 	activeVersion,
 	processHistoryListComp,
@@ -346,9 +347,11 @@ const toggleFullscreen = async () => {
 }
 const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenElement }
 
+// The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
+	const stored = await isStoredVersion(version)
 	await _openDiagram(xml)
-	toggleVersionNotSaved(true, props.tabElementIndex)
+	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
 })

@@ -19,6 +19,7 @@ import { useStore } from 'vuex'
 //to update or save process
 import { saveDiagramProcess, updateDiagramProcess } from '../services/processService.js'
 import useDiagramSave from './useDiagramSave.js'
+import { isStoredVersion as isStoredIn } from '../utils/unsavedChanges.js'
 
 export default function useModeler(propsRef, emitRef, monacoEditorConsole, consolePanel) {
   const store = useStore()
@@ -144,6 +145,8 @@ export default function useModeler(propsRef, emitRef, monacoEditorConsole, conso
     return processHistoryListComp.value
   }
 
+  const isStoredVersion = version => isStoredIn(getProcessHistoryList, version)
+
   const validate = async (modeler, xml) => {
     try {
       await modeler.importXML(xml)
@@ -261,6 +264,7 @@ export default function useModeler(propsRef, emitRef, monacoEditorConsole, conso
     validate,
     getElementRegistryFromModeler,
     getProcessHistoryList,
+    isStoredVersion,
     getProcessInformation,
     processHistoryListComp,
     changeActiveVersion,

@@ -224,4 +224,26 @@ describe('TabNav overflow dropdown closing', () => {
         expect(w.emitted('removeSelectedTab')).toBeUndefined()
         expect(modalInstance.show).toHaveBeenCalled()
     })
+
+    it('marks a hidden tab whose opened snapshot is not saved', async () => {
+        const opened = [{ ...THREE[0], changedVersion: true }, THREE[1]]
+        const w = await mountNav(opened, { editorXML: ['', ''] })
+        expect(w.findAll('.dropdown-menu .mdi-circle-medium')).toHaveLength(1)
+    })
+})
+
+describe('TabNav close all', () => {
+    const closeAll = w => w.get('[aria-label="buttons.closeAllTabs"]').trigger('click')
+
+    it('closes at once when no tab has unsaved changes', async () => {
+        const w = await mountNav([TAB])
+        await closeAll(w)
+        expect(w.emitted('closeAllTabs')).toHaveLength(1)
+    })
+
+    it('asks first when a tab has an opened snapshot that is not saved', async () => {
+        const w = await mountNav([{ ...TAB, changedVersion: true }])
+        await closeAll(w)
+        expect(w.emitted('closeAllTabs')).toBeUndefined()
+    })
 })

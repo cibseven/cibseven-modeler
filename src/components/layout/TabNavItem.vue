@@ -38,7 +38,7 @@
                     :aria-selected="props.activeTab === props.index">
                     {{ tabTitle }}
                 </div>
-                <span v-if="props.tabNavList.canSave" class="unsaved-dot bg-warning rounded-circle align-self-center flex-shrink-0 ms-2" role="img" :title="$t('tabs.unsavedChanges')" :aria-label="$t('tabs.unsavedChanges')"></span>
+                <span v-if="hasUnsavedChanges(props.tabNavList)" class="unsaved-dot bg-warning rounded-circle align-self-center flex-shrink-0 ms-2" role="img" :title="$t('tabs.unsavedChanges')" :aria-label="$t('tabs.unsavedChanges')"></span>
                 <div class="d-flex align-items-center">
                     <span class="mdi mdi-close ms-2 float-end px-2" role="button" :aria-label="$t('buttons.close')" style="cursor: pointer;" tabindex="0"
                     @keyup.enter="checkIfProcessIsSaved"  @click.stop="checkIfProcessIsSaved"></span>
@@ -50,6 +50,7 @@
 
 <script setup>
 import { computed, inject, ref } from 'vue'
+import { hasUnsavedChanges } from '../../utils/unsavedChanges.js'
 
 const tabItem = ref(null)
 const closeSessionHook = inject('closeSessionHook', null)
@@ -89,7 +90,7 @@ const tabTooltip = computed(() => {
 
 // Also called from TabNav for tabs sitting in the overflow dropdown.
 const closeTab = () => {
-    if (props.tabNavList.canSave && props.index > -1) // the process has unsaved changes
+    if (hasUnsavedChanges(props.tabNavList) && props.index > -1) // the process has unsaved changes
     {
         emit('showModalMessage', props.index)
         return

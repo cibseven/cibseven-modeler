@@ -227,6 +227,7 @@ import { DIAGRAM_TYPE, SKIP_CREATION_MODAL_KEY } from '../../constants/diagramTy
 import { keyExistsRemote, fetchProcessByKey } from '../../services/processService.js'
 import { fetchUserFolder } from '../../services/folderService.js'
 import { canEditFolder } from '../../utils/projectRights.js'
+import { hasUnsavedChanges } from '../../utils/unsavedChanges.js'
 
 // Provide monaco for child components (MonacoEditor, MonacoConsole)
 // This is necessary when used as a library since the host app doesn't provide monaco
@@ -276,8 +277,7 @@ const currentDiagramType = ref('')
 // Tab state is owned by useTabManager — initialized after modeler ref
 const { tabNavList, tabNavListXml, editorXML, _copyArray, _saveTabNavSavedLocalStorage, _loadTabNavList, _closeSelectedTab, orderTabNavListHiddenTab: _orderTabNavListHiddenTab } = useTabManager(modeler)
 const orderTabNavListHiddenTab = idx => _orderTabNavListHiddenTab(idx, () => selectedTab(0))
-// A tab that can be saved has changes that are not, a version switched to as well (as the save button has it)
-const { showLeaveModal, confirmLeave, cancelLeave } = useUnsavedChangesGuard(() => tabNavList.value.some(tab => tab.canSave || tab.changedVersion))
+const { showLeaveModal, confirmLeave, cancelLeave } = useUnsavedChangesGuard(() => tabNavList.value.some(hasUnsavedChanges))
 const consoleErrorsList = ref([])
 const modelerTabPanes = ref(null) // gets the reference of the navigation tab
 const modelerTabNav = ref(null) //to call the switch tab method

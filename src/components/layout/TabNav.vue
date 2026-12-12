@@ -41,7 +41,7 @@
                         <li v-for="(navItem, index) in hiddenItems" :key="navItem.id" role="none" class="d-flex align-items-center">
                             <a class="dropdown-item d-flex align-items-center gap-2" href="#" role="menuitem" @click.prevent="selectHiddenTab(index)"
                                 @mousedown.middle.prevent @auxclick.middle.stop.prevent="closeHiddenTab(index)">
-                                <span v-if="navItem.canSave" class="mdi mdi-18px mdi-circle-medium text-warning" :title="$t('tabs.unsavedChanges')" :aria-label="$t('tabs.unsavedChanges')"></span>
+                                <span v-if="hasUnsavedChanges(navItem)" class="mdi mdi-18px mdi-circle-medium text-warning" :title="$t('tabs.unsavedChanges')" :aria-label="$t('tabs.unsavedChanges')"></span>
                                 {{ navItem.name !== 'undefined' && navItem.name !== '' ? navItem.name : '(' + navItem.key + ')'
                                 }}
                             </a>
@@ -85,6 +85,7 @@ import { ref, watch, onMounted, nextTick, computed } from 'vue'
 //components
 import TabNavItem from '../layout/TabNavItem.vue'
 import ConfirmModal from '../modals/ConfirmModal.vue'
+import { hasUnsavedChanges } from '../../utils/unsavedChanges.js'
 
 const { t } = useI18n()
 
@@ -110,7 +111,7 @@ const emit = defineEmits([
 const showModalAcceptCancelMessage = ref(false)
 const showCloseAllModal = ref(false)
 const tabIndex = ref(null)
-const hasUnsavedTabs = computed(() => props.tabNavList.some(tab => tab.canSave))
+const hasUnsavedTabs = computed(() => props.tabNavList.some(hasUnsavedChanges))
 const tabNavItem = ref({})
 const hiddenItems = ref([])
 const isVisibleTab = ref([])

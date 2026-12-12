@@ -15,7 +15,7 @@
  *  limitations under the License.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 
 vi.mock('../../services/processService.js', () => ({
@@ -238,6 +238,29 @@ describe('useModeler', () => {
       const { addLineWithErrorToConsole, monacoEditorConsole } = withSetup()
       addLineWithErrorToConsole('Error line')
       expect(monacoEditorConsole.value.addLineWithError).toHaveBeenCalledWith('Error line')
+    })
+  })
+
+  // Opening a snapshot leaves the tab clean only when it is what is stored
+  describe('isStoredVersion', () => {
+    it('fetches the history again, so a version stored since the tab loaded is newest', async () => {
+      const fetchSnapshotsHook = vi.fn().mockResolvedValue([{ version: 3 }, { version: 2 }])
+      const { isStoredVersion } = withSetup({ fetchSnapshotsHook })
+      await flushPromises()
+      fetchSnapshotsHook.mockResolvedValue([{ version: 4 }, { version: 3 }, { version: 2 }])
+
+      expect(await isStoredVersion(3)).toBe(false)
+      expect(await isStoredVersion(4)).toBe(true)
+      expect(fetchSnapshotsHook).toHaveBeenLastCalledWith('proc1')
+    })
+
+    it('counts nothing as stored when the history cannot be fetched', async () => {
+      const fetchSnapshotsHook = vi.fn().mockResolvedValue([{ version: 3 }])
+      const { isStoredVersion } = withSetup({ fetchSnapshotsHook })
+      await flushPromises()
+      fetchSnapshotsHook.mockRejectedValue(new Error('offline'))
+
+      expect(await isStoredVersion(3)).toBe(false)
     })
   })
 })
