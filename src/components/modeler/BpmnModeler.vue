@@ -196,6 +196,7 @@ import { getPlugin } from '../../plugins/pluginsConfig'
 //composables
 import useModeler from '../../composables/useModeler.js'
 import useAutosave from '../../composables/useAutosave.js'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 import useCustomizedTemplateModal from '../../composables/customizedTemplateModal.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel'
 import useMonacoEditor from '../../composables/useMonacoEditor.js'
@@ -232,7 +233,6 @@ const config = inject('config', {})
 
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
-const confirmDiscardChanges = inject('confirmDiscardChanges', null)
 //element templates modal
 const elementTemplatesModal = ref(null)
 const scriptEditorModal = ref(null)
@@ -348,17 +348,10 @@ const toggleFullscreen = async () => {
 }
 const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenElement }
 
-// A pending autosave is held back while the user decides, so it stores neither the edits they
-// discard nor the opened version, and runs again when they keep the edits. A running one is waited
-// for, and leaves nothing to ask about. Opening a version over another opened version does not ask,
-// as that one stays in the history.
+const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
-	const dropped = await autosave.settle()
-	if (props.tabElement.canSave && confirmDiscardChanges && !(await confirmDiscardChanges())) {
-		if (dropped) autosave.schedule()
-		return
-	}
+	if (!(await mayOpenVersion())) return
 	const stored = await isStoredVersion(version)
 	await _openDiagram(xml)
 	toggleVersionNotSaved(!stored, props.tabElementIndex)

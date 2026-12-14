@@ -117,6 +117,7 @@ import MonacoConsole from '../monaco/MonacoConsole.vue'
 import MonacoThemeScope from '../layout/MonacoThemeScoped.vue'
 import useModeler from '../../composables/useModeler.js'
 import useAutosave from '../../composables/useAutosave.js'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
 
@@ -229,23 +230,15 @@ const {
 const onConsolePanelVisibility = open => { isConsoleOpen.value = open }
 
 const VersionButtonComponent = inject('versionButtonComponent', null)
-const confirmDiscardChanges = inject('confirmDiscardChanges', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const autosaveOptions = inject('autosaveOptions', null)
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
 const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 
-// A pending autosave is held back while the user decides, so it stores neither the edits they
-// discard nor the opened version, and runs again when they keep the edits. A running one is waited
-// for, and leaves nothing to ask about. Opening a version over another opened version does not ask,
-// as that one stays in the history.
+const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
-	const dropped = await autosave.settle()
-	if (props.tabElement.canSave && confirmDiscardChanges && !(await confirmDiscardChanges())) {
-		if (dropped) autosave.schedule()
-		return
-	}
+	if (!(await mayOpenVersion())) return
 	const stored = await isStoredVersion(version)
 	const migratedXml = await migrateDiagram(xml)
 	await validate(dmnModeler, migratedXml)

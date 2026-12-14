@@ -16,6 +16,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { Modal } from 'bootstrap'
 
 const tabManagerState = vi.hoisted(() => ({}))
 
@@ -40,7 +41,7 @@ const modelerStubMocks = vi.hoisted(() => ({ _validate: vi.fn(), _saveXmlAfterUp
 const modelerStub = vi.hoisted(() => (name, cls) => ({
   name,
   props: ['readOnly'],
-  inject: { confirmDiscardChanges: { default: null } },
+  inject: { confirmDiscardChanges: { default: null }, cancelDiscardChanges: { default: null } },
   template: `<div class="${cls}"><slot /></div>`,
   methods: {
     _validate: (...args) => modelerStubMocks._validate(...args),
@@ -842,7 +843,8 @@ describe('CibsevenModeler', () => {
       wrapper.vm.activeTab = 0
       await flushPromises()
       const dialog = () => wrapper.findAllComponents({ name: 'ConfirmModal' }).find(m => m.props('type') === 'discard')
-      return { confirm: wrapper.findComponent({ name: 'BpmnModeler' }).vm.confirmDiscardChanges, dialog }
+      const modeler = wrapper.findComponent({ name: 'BpmnModeler' }).vm
+      return { confirm: modeler.confirmDiscardChanges, cancel: modeler.cancelDiscardChanges, dialog }
     }
 
     it('asks in the discard dialog and opens the version when the user agrees', async () => {
@@ -862,6 +864,18 @@ describe('CibsevenModeler', () => {
       dialog().props('functionAfterCanceling')()
 
       await expect(answer).resolves.toBe(false)
+    })
+
+    it('closes the dialog without opening the version when the asking tab closes', async () => {
+      const hide = vi.spyOn(Modal.prototype, 'hide')
+      const { confirm, cancel } = await mountWithTab()
+
+      const answer = confirm()
+      cancel()
+
+      await expect(answer).resolves.toBe(false)
+      expect(hide).toHaveBeenCalled()
+      hide.mockRestore()
     })
   })
 

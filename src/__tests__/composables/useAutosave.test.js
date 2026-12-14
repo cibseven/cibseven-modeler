@@ -139,4 +139,19 @@ describe('useAutosave', () => {
         await waiting
         expect(settled).toBe(true)
     })
+
+    // An edit while the save runs schedules another one, which would run during the question
+    it('settle drops a save scheduled while it waits, and says so', async () => {
+        let finish
+        const saveFn = vi.fn(() => new Promise(resolve => { finish = resolve }))
+        const { schedule, settle } = useAutosave(saveFn, { enabled: true, delayMs: 100 })
+        schedule()
+        vi.advanceTimersByTime(100)
+        const settled = settle()
+        schedule()
+        finish()
+        await expect(settled).resolves.toBe(true)
+        vi.runAllTimers()
+        expect(saveFn).toHaveBeenCalledOnce()
+    })
 })

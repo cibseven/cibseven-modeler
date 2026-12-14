@@ -51,20 +51,22 @@ export default function useAutosave(saveFn, options) {
 		if (!options?.enabled) return
 		cancel()
 		const delay = options.delayMs ?? DEFAULT_DELAY_MS
-		timer = setTimeout(async () => {
+		timer = setTimeout(() => {
 			timer = null
-			const run = runSave()
+			const run = runSave().finally(() => { if (running === run) running = null })
 			running = run
-			await run
-			if (running === run) running = null
 		}, delay)
 	}
 
 	// Drops a pending autosave and waits for one that already started. Answers whether one was
-	// dropped, so the caller can schedule it again
+	// dropped, so the caller can schedule it again. An edit made while waiting schedules another
+	// one, which is dropped as well
 	const settle = async () => {
-		const dropped = cancel()
-		await running
+		let dropped = cancel()
+		while (running) {
+			await running
+			dropped = cancel() || dropped
+		}
 		return dropped
 	}
 

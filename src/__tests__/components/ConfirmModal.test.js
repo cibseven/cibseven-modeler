@@ -25,6 +25,7 @@ vi.mock('bootstrap', () => ({
 }))
 
 import ConfirmModal from '../../components/modals/ConfirmModal.vue'
+import { Modal } from 'bootstrap'
 
 describe('ConfirmModal', () => {
     let wrapper
@@ -231,6 +232,20 @@ describe('ConfirmModal', () => {
             await wrapper.find('.btn-secondary').trigger('click')
             expect(cancel).toHaveBeenCalledOnce()
             expect(accept).not.toHaveBeenCalled()
+        })
+
+        // Used when the tab that asks closes meanwhile
+        it('closes from outside without an answer, as Escape does', async () => {
+            const accept = vi.fn()
+            const cancel = vi.fn()
+            const wrapper = mountConfirmModal({ type: 'discard', functionAfterAccepting: accept, functionAfterCanceling: cancel })
+            const modal = Modal.mock.instances.at(-1)
+            wrapper.vm.hide()
+            expect(modal.hide).toHaveBeenCalledOnce()
+            wrapper.find('.modal').element.dispatchEvent(new Event('hidden.bs.modal'))
+            expect(wrapper.emitted('modalClosed')).toHaveLength(1)
+            expect(accept).not.toHaveBeenCalled()
+            expect(cancel).not.toHaveBeenCalled()
         })
     })
 

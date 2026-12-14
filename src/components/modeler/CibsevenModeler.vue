@@ -186,7 +186,7 @@
 		:functionAfterAccepting="confirmLeave" :functionAfterCanceling="cancelLeave"
 		@hideModal="showLeaveModal = false" @modalClosed="cancelLeave">
 	</ConfirmModal>
-	<ConfirmModal :showModal="showDiscardModal" type="discard"
+	<ConfirmModal ref="discardModal" :showModal="showDiscardModal" type="discard"
 		:title="$t('tabs.discardTitle')" :body="$t('tabs.discardBody')" :acceptLabel="$t('tabs.discardAccept')"
 		:functionAfterAccepting="acceptDiscard" :functionAfterCanceling="cancelDiscard"
 		@hide-modal="showDiscardModal = false" @modal-closed="cancelDiscard">
@@ -287,6 +287,12 @@ const { showLeaveModal, confirmLeave, cancelLeave } = useUnsavedChangesGuard(() 
 // Opening a version replaces what the tab shows, so the modelers ask first when it has edits
 const { showDiscardModal, confirmDiscardChanges, acceptDiscard, cancelDiscard } = useDiscardConfirm()
 provide('confirmDiscardChanges', confirmDiscardChanges)
+const discardModal = ref(null)
+// For a tab closed while it asks
+provide('cancelDiscardChanges', () => {
+	cancelDiscard()
+	discardModal.value?.hide()
+})
 const consoleErrorsList = ref([])
 const modelerTabPanes = ref(null) // gets the reference of the navigation tab
 const modelerTabNav = ref(null) //to call the switch tab method

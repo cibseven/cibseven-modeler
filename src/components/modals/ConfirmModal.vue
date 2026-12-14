@@ -132,5 +132,10 @@ const _showModalComp = () => {
     modalBootstrap.show()
 }
 
+// Closes the dialog without an answer, as Escape does
+const hide = () => modalBootstrap?.hide()
+
+defineExpose({ hide })
+
 
 </script>

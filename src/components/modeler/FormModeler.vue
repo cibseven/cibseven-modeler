@@ -71,6 +71,7 @@ import MenuActionButtons from '../layout/MenuActionButtons.vue'
 import PropertiesPanel from '../layout/PropertiesPanel.vue'
 import usePropertiesPanel from '../../composables/usePropertiesPanel'
 import useForm from '../../composables/useForm'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 
 import { ref, onMounted, onBeforeUnmount, computed, onUpdated, watch, nextTick, inject, provide } from 'vue'
 import { getPlugin } from '../../plugins/pluginsConfig'
@@ -79,7 +80,6 @@ import { guardFieldEditing } from '../../utils/readOnly.js'
 const formTool = getPlugin('form-tools')
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
-const confirmDiscardChanges = inject('confirmDiscardChanges', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 
 const resizableDiv = ref(null)
@@ -133,13 +133,9 @@ const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXm
 // saved, so saving waits for an edit, as it does after loading a diagram version.
 // The newest snapshot is what is already stored, so opening it changes nothing. The history is
 // asked before the import, so no edit can land between the import and resetting canSave.
-// Edits are only replaced once the user agrees; a pending autosave waits meanwhile, as in the diagrams
+const mayOpenVersion = useVersionLoadGuard({ settle: settleAutosave, schedule: scheduleAutosave }, () => props.tabElement.canSave)
 provide('loadVersionHook', async (schema, version) => {
-	const dropped = await settleAutosave()
-	if (props.tabElement.canSave && confirmDiscardChanges && !(await confirmDiscardChanges())) {
-		if (dropped) scheduleAutosave()
-		return
-	}
+	if (!(await mayOpenVersion())) return
 	const stored = await isStoredVersion(version)
 	await importJson(schema)
 	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)
