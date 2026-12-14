@@ -190,6 +190,62 @@ describe('ModalNewDiagram id generated from the name', () => {
         wrapper.unmount()
     })
 
+    it('fills an id field left empty from the name', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await nameInput(wrapper).setValue('Invoice approval')
+        await idInput(wrapper).setValue('my_own_id')
+        await idInput(wrapper).setValue('')
+        await idInput(wrapper).trigger('blur')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice_approval')
+        wrapper.unmount()
+    })
+
+    it('leaves an id field alone that is left with an id in it', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await nameInput(wrapper).setValue('Invoice approval')
+        await idInput(wrapper).setValue('my_own_id')
+        await idInput(wrapper).trigger('blur')
+
+        expect(idInput(wrapper).element.value).toBe('my_own_id')
+        wrapper.unmount()
+    })
+
+    it('creates the diagram with the id from the name when Accept is pressed on an empty id field', async () => {
+        const cb = vi.fn()
+        const wrapper = mountModal()
+        await open(wrapper, cb)
+
+        await nameInput(wrapper).setValue('Invoice approval')
+        await idInput(wrapper).setValue('my_own_id')
+        await idInput(wrapper).setValue('')
+        await idInput(wrapper).trigger('keyup.enter')
+        await flushPromises()
+
+        expect(errors(wrapper)).not.toContain('modalNewDiagram.fillId')
+        expect(cb).toHaveBeenCalledWith('Invoice approval', 'Invoice_approval')
+        wrapper.unmount()
+    })
+
+    it('drops "fill in the id" once a name gives an id', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await nameInput(wrapper).setValue('Счёт')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+        expect(errors(wrapper)).toContain('modalNewDiagram.fillId')
+
+        await nameInput(wrapper).setValue('Invoice')
+
+        expect(errors(wrapper)).not.toContain('modalNewDiagram.fillId')
+        wrapper.unmount()
+    })
+
     it('follows the name again once the id field holds only spaces', async () => {
         const wrapper = mountModal()
         await open(wrapper, vi.fn())

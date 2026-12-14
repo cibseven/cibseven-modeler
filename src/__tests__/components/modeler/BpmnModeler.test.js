@@ -356,7 +356,7 @@ describe('BpmnModeler', () => {
       const options = BpmnJS.mock.calls.at(-1)[0]
       expect(options.additionalModules).toContain(IdFollowsNameModule)
       expect(options.idFollowsName.follows()).toBe(true)
-      options.idFollowsName.onIdTypedByHand()
+      options.idFollowsName.setFollows(false)
       expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
     })
 

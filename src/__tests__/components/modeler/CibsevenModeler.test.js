@@ -931,6 +931,21 @@ describe('CibsevenModeler', () => {
             const isDiagramKeyTaken = wrapper.vm.$.provides.isDiagramKeyTaken
             expect(isDiagramKeyTaken).toBe(wrapper.vm.$.setupState._loadedWithKey)
             expect(isDiagramKeyTaken('no-such-key', 'bpmn-c7', 'f1')).toBe(false)
+            // …and the server's, as the dialog asks it
+            processServiceMocks.keyExistsRemote.mockResolvedValueOnce(true)
+            await expect(wrapper.vm.$.provides.isDiagramKeyTakenRemote('Invoice', 'bpmn-c7', 'f1')).resolves.toBe(true)
+            expect(processServiceMocks.keyExistsRemote).toHaveBeenCalledWith('Invoice', 'bpmn-c7', 'f1')
+        })
+
+        // A first save fixes the key while it runs; a failed one frees it
+        it('marks the tab while its first save runs', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            const index = tabManagerState.tabNavList.value.indexOf(tab)
+            wrapper.vm.$.setupState.setFirstSaveRunning(true, index)
+            expect(tab.isSavingFirstTime).toBe(true)
+            wrapper.vm.$.setupState.setFirstSaveRunning(false, index)
+            expect(tab.isSavingFirstTime).toBe(false)
+            expect(() => wrapper.vm.$.setupState.setFirstSaveRunning(true, 99)).not.toThrow()
         })
 
         it('follows again when the modeler reports an emptied id field', async () => {

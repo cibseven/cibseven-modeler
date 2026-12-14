@@ -231,8 +231,10 @@ const isVisiblePropertyPanel = ref(true)
 const resizableDiv = ref(null)
 //config.js
 const config = inject('config', {})
-// (key, type, folderId) => whether a stored diagram the host has loaded already has that key
+// (key, type, folderId) => whether a stored diagram the host has loaded already has that key,
+// and (key, type, folderId) => Promise of whether the server has it
 const isDiagramKeyTaken = inject('isDiagramKeyTaken', null)
+const isDiagramKeyTakenRemote = inject('isDiagramKeyTakenRemote', null)
 
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
@@ -258,6 +260,7 @@ const emit = defineEmits([
 	'updateDownloadLink',
 	'showConsoleNotification',
 	'set-id-follows-name',
+	'set-first-save-running',
 ])
 
 const props = defineProps({
@@ -575,7 +578,7 @@ const initializeCamunda7Modeler = () => {
 			...extraBpmnModules,
 			lintModule
 		],
-		idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken),
+		idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),
 		debounceInput: propertiesPanelDebounce(config),
 		elementTemplates: props.elementTemplateJson, //templates for camunda 7
 		moddleExtensions: {

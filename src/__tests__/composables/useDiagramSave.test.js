@@ -79,6 +79,44 @@ describe('useDiagramSave', () => {
         expect(emitted).toEqual([])
     })
 
+    // The key a first save sends is fixed while it runs, so an id following the name cannot move (CIB7-3115)
+    describe('a first save running', () => {
+        const runningFlags = emitted => emitted.filter(e => e.event === 'set-first-save-running').map(e => e.args)
+
+        it('is reported before anything is checked or sent, and its end after the tab is saved', async () => {
+            const { save, emitted } = withSetup({ tabElement: makeTabElement(), tabElementIndex: 3 })
+            const opts = makeSaveOpts({ createFn: vi.fn(async () => {
+                expect(runningFlags(emitted)).toEqual([[true, 3]])
+                return { id: 'new-id', name: 'My Diagram', processkey: 'my-key' }
+            }) })
+
+            expect(await save(opts)).toBe(true)
+            const events = emitted.map(e => e.event)
+            expect(events[0]).toBe('set-first-save-running')
+            expect(events.lastIndexOf('set-first-save-running')).toBeGreaterThan(events.indexOf('toggleIsSaved'))
+            expect(runningFlags(emitted)).toEqual([[true, 3], [false, 3]])
+        })
+
+        it.each([
+            ['a duplicate key', { storeStateSlice: [{ processkey: 'my-key', folderId: null }] }],
+            ['an empty response', { createFn: vi.fn().mockResolvedValue(null) }],
+            ['a refusal', { createFn: vi.fn().mockRejectedValue(new Error('boom')) }],
+        ])('ends when it fails on %s, so the key is free again', async (_, overrides) => {
+            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+            const { save, emitted } = withSetup({ tabElement: makeTabElement() })
+
+            expect(await save(makeSaveOpts(overrides))).toBe(false)
+            expect(runningFlags(emitted)).toEqual([[true, 0], [false, 0]])
+            errorSpy.mockRestore()
+        })
+
+        it('is not reported for a diagram that is already saved', async () => {
+            const { save, emitted } = withSetup({ tabElement: makeTabElement({ isSaved: true }) })
+            await save(makeSaveOpts())
+            expect(runningFlags(emitted)).toEqual([])
+        })
+    })
+
     describe('create path (isSaved = false)', () => {
         it('calls createFn and emits success events', async () => {
             const { save, emitted } = withSetup({ tabElement: makeTabElement() })

@@ -209,6 +209,7 @@ const emit = defineEmits([
 	'toggleConsole',
 	'show-console-notification',
 	'set-id-follows-name',
+	'set-first-save-running',
 ])
 
 const {
@@ -232,8 +233,10 @@ const {
 const onConsolePanelVisibility = open => { isConsoleOpen.value = open }
 
 const config = inject('config', {})
-// (key, type, folderId) => whether a stored diagram the host has loaded already has that key
+// (key, type, folderId) => whether a stored diagram the host has loaded already has that key,
+// and (key, type, folderId) => Promise of whether the server has it
 const isDiagramKeyTaken = inject('isDiagramKeyTaken', null)
+const isDiagramKeyTakenRemote = inject('isDiagramKeyTakenRemote', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const autosaveOptions = inject('autosaveOptions', null)
@@ -262,7 +265,7 @@ onMounted(async () => {
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
 			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule],
-			idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken),
+			idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),
 			debounceInput: propertiesPanelDebounce(config),
 		},
 		container: canvas.value,

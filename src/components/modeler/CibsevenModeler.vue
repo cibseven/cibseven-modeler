@@ -67,7 +67,7 @@
 				@updateIsButtonDisabled="updateIsButtonDisabled" @updateDownloadLink="_updateDownloadLink"
 				@resizeTabNav="resizeTabNav"
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList" @isValidated="isValidated"
-				@updateTabName="updateTabName" @set-id-follows-name="setIdFollowsName"
+				@updateTabName="updateTabName" @set-id-follows-name="setIdFollowsName" @set-first-save-running="setFirstSaveRunning"
 				@setTypeOfDiagramForModeler="setTypeOfDiagramForModeler" @toggleIsSaved="toggleIsSaved"
 				@toggleVersionNotSaved="toggleVersionNotSaved" @toggleOutdatedTemplateBtn="toggleOutdatedTemplateBtn"
 				@show-console-notification="showConsoleNotification">
@@ -98,7 +98,7 @@
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList"
 				@showToastMessage="showToastMessage" @setTypeOfDiagramForModeler="setTypeOfDiagramForModeler"
 				@toggleIsSaved="toggleIsSaved" @resizeTabNav="resizeTabNav" @toggleConsole="toggleConsole"
-				@show-console-notification="showConsoleNotification" @set-id-follows-name="setIdFollowsName"
+				@show-console-notification="showConsoleNotification" @set-id-follows-name="setIdFollowsName" @set-first-save-running="setFirstSaveRunning"
 				:isModelerVisible="tabNavList[index].isModelerVisible"
 				:consoleErrors="consoleErrorsList[index]"
 				:activePropertiesTab="props.activePropertiesTab"
@@ -350,8 +350,10 @@ const _loadedWithKey = (key, type, folderId) => type === 'form'
 	? forms.value?.some(f => f.formId === key && f.folderId === folderId)
 	: processes.value?.some(p => p.processkey === key && p.folderId === folderId)
 
-// The id that follows a new diagram's name in the properties panel skips keys of loaded diagrams (CIB7-3115)
+// The id that follows a new diagram's name in the properties panel skips keys of loaded diagrams,
+// and those the server has once typing pauses (CIB7-3115)
 provide('isDiagramKeyTaken', _loadedWithKey)
+provide('isDiagramKeyTakenRemote', keyExistsRemote)
 
 const validateRenameKey = newKey => {
 	if (newKey === modalData.value.processkey) return t('modalImportedFile.renameSameKey')
@@ -392,9 +394,14 @@ watch(() => store.getters['modeler/elementTemplates/allElementTemplateContents']
 // came from the name in the dialog, not when it was typed by hand there (CIB7-3115)
 const _idFollowsName = (nameUpdated, idUpdated) => !idUpdated || idUpdated.trim() === xmlIdFromName(nameUpdated)
 
-// Off when the id is typed by hand in the panel, on again when its field is emptied
+// Off when the id is typed by hand in the panel, on again when its emptied field is filled from the name
 const setIdFollowsName = (follows, tabElementIndex) => {
 	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = follows
+}
+
+// A first save fixes the key it sends from the moment it starts; a failed one frees it again
+const setFirstSaveRunning = (running, tabElementIndex) => {
+	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].isSavingFirstTime = running
 }
 
 // Asks for name and id first unless the user opted out; done() releases the start page button

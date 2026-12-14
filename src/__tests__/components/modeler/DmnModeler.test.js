@@ -336,7 +336,7 @@ describe('DmnModeler', () => {
       const { drd } = DmnJS.mock.calls.at(-1)[0]
       expect(drd.additionalModules).toContain(IdFollowsNameModule)
       expect(drd.idFollowsName.follows()).toBe(true)
-      drd.idFollowsName.onIdTypedByHand()
+      drd.idFollowsName.setFollows(false)
       expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
     })
 

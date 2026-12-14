@@ -17,16 +17,17 @@
 
 // The id of a new diagram follows its name typed in the properties panel, as it does in the
 // new-diagram dialog (CIB7-3115). The id is the process key (BPMN) or the definitions id (DMN):
-// changing it on a saved diagram would cut it off from its versions, deployments and callers, so
-// the host decides through config.idFollowsName.follows() whether the diagram is still new.
+// changing it once the diagram is stored would cut it off from its versions, deployments and
+// callers. The host says through config.idFollowsName whether the id follows (follows) and whether
+// the key is fixed because a save has started or happened (isKeyFixed).
 //
-// - The derived id is added to the name change itself, so one undo restores both. When it is taken,
-//   in the diagram or by a stored diagram the host knows of (isTaken), "_2", "_3", ... is appended.
-// - An id typed by hand is kept and reported through onIdTypedByHand(); undoing it reports
-//   onIdTypedByHandUndone(), so the restored id follows again.
-// - Emptying the id field hands the id back to the name, as in the dialog, through onIdEmptied().
-//   Neither the panel nor the definitions box on the DMN canvas writes an empty id to the diagram,
-//   so this is read from the field itself.
+// - The derived id is added to the name change itself, so one undo restores both. Once the key is
+//   fixed, an undo or redo of such a change leaves the id alone.
+// - A taken id gets "_2", "_3", ...: taken in the diagram, by a stored diagram the host has loaded
+//   (isTaken), or, checked once typing pauses, on the server (isTakenRemote).
+// - An id typed by hand stops the id following; leaving an emptied id field fills it from the name
+//   and lets it follow again. Neither the panel nor the definitions box on the DMN canvas writes an
+//   empty id, so that is read from the field itself. Undo and redo restore whether it followed.
 //
 // Uses only diagram-js services, so the same module serves bpmn-js and the DRD editor of dmn-js.
 
@@ -41,6 +42,9 @@ const MAX_ID_LENGTH = 100
 
 // Variants tried for a taken id before giving up and keeping the current one
 const MAX_VARIANTS = 99
+
+// The server is asked once typing has paused this long
+export const REMOTE_CHECK_DELAY_MS = 400
 
 // The id entry of @bpmn-io/properties-panel (<input name="id"> inside data-entry-id="id"), and the
 // id of the definitions box dmn-js draws on the DRD canvas
@@ -64,88 +68,177 @@ const _variant = (id, n) => {
 	return `${id.slice(0, MAX_ID_LENGTH - suffix.length)}${suffix}`
 }
 
-// The id itself, or its first free variant; the current id counts as free. Null when none is free.
-const _freeId = (id, element, elementRegistry, isTaken) => {
-	for (let n = 1; n <= MAX_VARIANTS; n++) {
-		const candidate = _variant(id, n)
-		if (candidate === element.businessObject.id) return candidate
-		if (_isFreeInDiagram(candidate, element, elementRegistry) && !isTaken(candidate)) return candidate
-	}
-	return null
-}
-
 const _fieldValue = field => (field.value ?? field.textContent ?? '').trim()
 
-export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selection, config, propertiesPanelConfig) {
+export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selection, injector, config, propertiesPanelConfig) {
 	const follows = config?.follows ?? (() => false)
+	const isKeyFixed = config?.isKeyFixed ?? (() => false)
 	const isTaken = config?.isTaken ?? (() => false)
-	const onIdTypedByHand = config?.onIdTypedByHand ?? (() => {})
-	const onIdTypedByHandUndone = config?.onIdTypedByHandUndone ?? (() => {})
-	const onIdEmptied = config?.onIdEmptied ?? (() => {})
+	const isTakenRemote = config?.isTakenRemote ?? null
+	const setFollows = config?.setFollows ?? (() => {})
 
-	// The panel shows the key's id field while nothing is selected; the canvas box always shows it
+	const keyElement = () => {
+		const root = canvas.getRootElement()
+		return _isKeyElement(root, canvas) ? root : null
+	}
+	const isFree = (id, element) => _isFreeInDiagram(id, element, elementRegistry) && !isTaken(id)
+
+	// The id itself, or its first free variant; the current id counts as free. Null when none is free.
+	const freeVariant = (id, element) => {
+		for (let n = 1; n <= MAX_VARIANTS; n++) {
+			const candidate = _variant(id, n)
+			if (candidate === element.businessObject.id || isFree(candidate, element)) return candidate
+		}
+		return null
+	}
+
+	// An id this module writes itself comes from the name, and leaves the id following
+	let writingOwnId = false
+	const writeId = (element, id) => {
+		const modeling = injector.get('modeling', false)
+		if (!modeling) return
+		writingOwnId = true
+		try {
+			modeling.updateProperties(element, { id })
+		} finally {
+			writingOwnId = false
+		}
+	}
+
+	// Once typing pauses, a derived id the server already knows moves on to its first variant it does not
+	let remoteCheck = 0
+	let remoteTimer = null
+	const checkRemotely = (element, derived, applied) => {
+		if (!isTakenRemote) return
+		const check = ++remoteCheck
+		clearTimeout(remoteTimer)
+		remoteTimer = setTimeout(async () => {
+			const movedOn = () => check !== remoteCheck || element.businessObject.id !== applied || !follows()
+			try {
+				for (let n = 1; n <= MAX_VARIANTS; n++) {
+					const candidate = _variant(derived, n)
+					if (candidate !== applied && !isFree(candidate, element)) continue
+					const taken = await isTakenRemote(candidate)
+					if (movedOn()) return
+					if (taken) continue
+					if (candidate !== applied) {
+						writeId(element, candidate)
+						applied = candidate
+					}
+					return
+				}
+			} catch {
+				// The save checks the key on the server again
+			}
+		}, REMOTE_CHECK_DELAY_MS)
+	}
+
+	const fillFromName = element => {
+		if (isKeyFixed()) return
+		const derived = xmlIdFromName(element.businessObject.name)
+		const id = derived && freeVariant(derived, element)
+		if (!id) return
+		if (id === element.businessObject.id) {
+			setFollows(true)
+			return
+		}
+		writeId(element, id)
+		checkRemotely(element, derived, id)
+	}
+
+	// An id field left empty is filled from the name; one typed into again is the user's id
+	let emptiedField = null
 	const watchIdField = (container, selector, onlyWithoutSelection) => {
 		if (typeof container?.addEventListener !== 'function') return
 		const onInput = ({ target }) => {
-			if (!target?.matches?.(selector) || _fieldValue(target) !== '') return
-			if (onlyWithoutSelection && selection.get().length) return
-			if (_isKeyElement(canvas.getRootElement(), canvas)) onIdEmptied()
+			if (!target?.matches?.(selector)) return
+			const isKeyField = !(onlyWithoutSelection && selection.get().length) && keyElement()
+			emptiedField = isKeyField && _fieldValue(target) === '' ? target : null
+		}
+		const onFocusOut = ({ target }) => {
+			if (!target || target !== emptiedField) return
+			emptiedField = null
+			const element = keyElement()
+			if (element) fillFromName(element)
 		}
 		container.addEventListener('input', onInput)
-		eventBus.on('diagram.destroy', () => { container.removeEventListener('input', onInput) })
+		container.addEventListener('focusout', onFocusOut)
+		eventBus.on('diagram.destroy', () => {
+			container.removeEventListener('input', onInput)
+			container.removeEventListener('focusout', onFocusOut)
+		})
 	}
 	watchIdField(propertiesPanelConfig?.parent, PANEL_ID_FIELD, true)
 	watchIdField(canvas.getContainer?.(), CANVAS_ID_FIELD, false)
+	eventBus.on('diagram.destroy', () => { clearTimeout(remoteTimer) })
 
 	eventBus.on('commandStack.element.updateProperties.preExecute', ({ context }) => {
 		const { element, properties } = context
 		if (!properties || !_isKeyElement(element, canvas)) return
 		const changesName = 'name' in properties
 		const changesId = 'id' in properties
+		if (writingOwnId) {
+			context.idFromName = true
+			context.idFollows = { before: follows(), after: true }
+			return
+		}
 		if (changesId && !changesName) {
-			// Kept on the command, so redo and undo know what the first run decided
-			context.idTypedByHand = { followedBefore: follows() }
+			// Kept on the command, so undo and redo can restore it
+			context.idFollows = { before: follows(), after: false }
 			return
 		}
 		if (!changesName || changesId || !follows()) return
 
 		const derived = xmlIdFromName(properties.name)
-		const id = derived && _freeId(derived, element, elementRegistry, isTaken)
+		const id = derived && freeVariant(derived, element)
 		if (!id || id === element.businessObject.id) return
 		properties.id = id
+		context.idFromName = true
+		checkRemotely(element, derived, id)
 	})
+
+	// Undo and redo run the command again without asking; once the key is fixed, they keep it
+	const keepFixedKey = ({ context }) => {
+		if (!context?.idFromName || !isKeyFixed()) return
+		delete context.properties?.id
+		delete context.oldProperties?.id
+		context.idFromName = false
+	}
+	eventBus.on('commandStack.element.updateProperties.revert', keepFixedKey)
+	eventBus.on('commandStack.element.updateProperties.execute', keepFixedKey)
 
 	// Executed fires for the first run and for redo, reverted for undo
 	eventBus.on('commandStack.element.updateProperties.executed', ({ context }) => {
-		if (context?.idTypedByHand) onIdTypedByHand()
+		if (context?.idFollows) setFollows(context.idFollows.after)
 	})
 	eventBus.on('commandStack.element.updateProperties.reverted', ({ context }) => {
-		if (context?.idTypedByHand?.followedBefore) onIdTypedByHandUndone()
+		if (context?.idFollows) setFollows(context.idFollows.before)
 	})
 }
 
-IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selection', 'config.idFollowsName', 'config.propertiesPanel']
+IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selection', 'injector', 'config.idFollowsName', 'config.propertiesPanel']
 
 /**
- * The config a modeler component passes for its tab: the id follows while the tab is a new, unsaved
- * diagram the user can edit and whose id came from the name or was generated (tabElement.idFollowsName).
- * The component's "set-id-follows-name" event (follows, tabElementIndex) turns it off for an id typed
- * by hand, and on again when that is undone or the id field is emptied. isKeyTaken(key, type, folderId)
- * is the host's check against the stored diagrams it has loaded.
+ * The config a modeler component passes for its tab. The id follows while the tab is a new diagram
+ * the user can edit, whose id came from the name or was generated (tabElement.idFollowsName), and
+ * whose key is not fixed yet: a first save fixes it as soon as it starts (tabElement.isSavingFirstTime).
+ * setFollows emits the component's "set-id-follows-name" event (follows, tabElementIndex).
+ * isKeyTaken(key, type, folderId) checks the stored diagrams the host has loaded,
+ * isKeyTakenRemote(key, type, folderId) resolves whether the server has the key.
  */
-export const idFollowsNameConfig = (props, emit, isKeyTaken = null) => {
-	const isNewAndEditable = () => !props.readOnly && !props.tabElement?.isSaved
-	const turnOn = () => {
-		if (isNewAndEditable() && !props.tabElement?.idFollowsName) emit('set-id-follows-name', true, props.tabElementIndex)
-	}
+export const idFollowsNameConfig = (props, emit, isKeyTaken = null, isKeyTakenRemote = null) => {
+	const tab = () => props.tabElement
+	const isKeyFixed = () => !!(tab()?.isSaved || tab()?.isSavingFirstTime)
+	const canFollow = () => !props.readOnly && !isKeyFixed()
 	return {
-		follows: () => isNewAndEditable() && props.tabElement?.idFollowsName === true,
-		isTaken: id => !!isKeyTaken?.(id, props.tabElement?.type, props.tabElement?.folderId),
-		onIdTypedByHand: () => {
-			if (props.tabElement?.idFollowsName) emit('set-id-follows-name', false, props.tabElementIndex)
+		follows: () => canFollow() && tab()?.idFollowsName === true,
+		isKeyFixed,
+		isTaken: id => !!isKeyTaken?.(id, tab()?.type, tab()?.folderId),
+		isTakenRemote: isKeyTakenRemote ? id => isKeyTakenRemote(id, tab()?.type, tab()?.folderId) : null,
+		setFollows: value => {
+			if (!canFollow() || (tab()?.idFollowsName === true) === value) return
+			emit('set-id-follows-name', value, props.tabElementIndex)
 		},
-		onIdTypedByHandUndone: turnOn,
-		onIdEmptied: turnOn,
 	}
 }
 

@@ -30,7 +30,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="processIdInput">{{ modalNewDiagramText.processId }}</label>
-                        <input id="processIdInput" ref="processIdInputRef" type="text" maxlength="100" class="form-control form-control-sm" v-model="idOfProcess" :readonly="answering" @input="onIdInput" @keyup.enter="handleClick">
+                        <input id="processIdInput" ref="processIdInputRef" type="text" maxlength="100" class="form-control form-control-sm" v-model="idOfProcess" :readonly="answering" @input="onIdInput" @blur="fillEmptyIdFromName" @keyup.enter="handleClick">
                         <div v-if="!isValidId && idOfProcess !== ''" tabindex="-1" role="alert" aria-live="assertive"
                             aria-atomic="true" class="d-block invalid-feedback">{{
                         $t("modalNewDiagram.qnameError") }}
@@ -90,8 +90,8 @@ const isIdFilled = ref(true)
 const isValidId = computed(() => isValidXmlId(idOfProcess.value))
 // Set on Create-click by the parent-supplied check (loaded list + backend); cleared on input.
 const isIdDuplicated = ref(false)
-// The id follows the name until the user types an id of their own; emptying the id field hands it
-// back to the name (CIB7-3115)
+// The id follows the name until the user types an id of their own; an id field left empty is filled
+// from the name again and follows it (CIB7-3115)
 let idEditedByHand = false
 
 watch(nameOfProcess, name => {
@@ -100,11 +100,24 @@ watch(nameOfProcess, name => {
     isIdDuplicated.value = false
 })
 
+// "Fill in the id" asked for an id; one that is there, however it came, answers it
+watch(idOfProcess, id => {
+    if (id !== '') isIdFilled.value = true
+})
+
 // Reads the field itself, not idOfProcess, so it does not depend on v-model updating first. A field
 // holding only spaces counts as empty, as it does in the properties panel.
 const onIdInput = event => {
     isIdDuplicated.value = false
     idEditedByHand = event.target.value.trim() !== ''
+}
+
+// Not while the field is being emptied, which would fight a user clearing it to type another id,
+// but when it is left empty or Accept is pressed on it
+const fillEmptyIdFromName = () => {
+    if (idOfProcess.value.trim() !== '') return
+    idEditedByHand = false
+    idOfProcess.value = xmlIdFromName(nameOfProcess.value)
 }
 // One answer per opening: every answer opens a diagram tab, so a double click, a second Enter or
 // Accept followed by "Do it later" would open two (CIB7-2827)
@@ -139,6 +152,7 @@ const modalNewDiagramText = computed(() => {
 })
 const handleClick = async () => {
     if (answering.value) return
+    fillEmptyIdFromName()
     isIdFilled.value = idOfProcess.value !== ''
     if (!isIdFilled.value || !isValidId.value) return
 
