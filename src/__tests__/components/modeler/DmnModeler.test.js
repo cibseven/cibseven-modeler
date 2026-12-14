@@ -325,6 +325,19 @@ describe('DmnModeler', () => {
       await flushPromises()
       expect(DmnJS).toHaveBeenCalled()
     })
+
+    // The id of a new diagram follows the name of its definitions (CIB7-3115)
+    it('lets the id of the definitions follow their name on a new tab', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const IdFollowsNameModule = (await import('../../../components/modeler/behaviors/IdFollowsNameBehavior.js')).default
+      const wrapper = mountDmnModeler({ tabElement: { id: 'Dmn_abc', isSaved: false, idFollowsName: true } })
+      await flushPromises()
+      const { drd } = DmnJS.mock.calls.at(-1)[0]
+      expect(drd.additionalModules).toContain(IdFollowsNameModule)
+      expect(drd.idFollowsName.follows()).toBe(true)
+      drd.idFollowsName.onIdTypedByHand()
+      expect(wrapper.emitted('stop-id-following-name')).toEqual([[0]])
+    })
   })
 
   describe('exposed methods', () => {

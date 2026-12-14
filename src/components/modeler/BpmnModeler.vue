@@ -162,6 +162,7 @@ import ScopedTemplateGroupsModule from './element-templates/ScopedGroupsModule.j
 import ElementTemplateChooserModule from '@bpmn-io/element-template-chooser'
 import ElementTemplateIconRendererModule from './element-templates/IconRendererModule.js'
 import MakeRoomOnExpandBehaviorModule from './behaviors/MakeRoomOnExpandBehavior.js'
+import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
 import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json'
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
@@ -253,6 +254,7 @@ const emit = defineEmits([
 	'toggleVersionNotSaved',
 	'updateDownloadLink',
 	'showConsoleNotification',
+	'stop-id-following-name',
 ])
 
 const props = defineProps({
@@ -565,10 +567,12 @@ const initializeCamunda7Modeler = () => {
 			customTranslateModule,
 			camundaPlatformBehaviors,
 			MakeRoomOnExpandBehaviorModule,
+			IdFollowsNameBehaviorModule,
 			{ clipboard: ['value', props.clipboard] },
 			...extraBpmnModules,
 			lintModule
 		],
+		idFollowsName: idFollowsNameConfig(props, emit),
 		elementTemplates: props.elementTemplateJson, //templates for camunda 7
 		moddleExtensions: {
 			camunda: CamundaModdleDescriptors// for camunda 7

@@ -108,6 +108,7 @@ import 'dmn-js-decision-table/assets/css/dmn-js-decision-table-controls.css'
 import 'dmn-js-decision-table/assets/css/dmn-js-decision-table.css'
 import 'dmn-js-properties-panel/dist/assets/properties-panel.css'
 import minimapModule from 'diagram-js-minimap'
+import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
 import 'diagram-js-minimap/assets/diagram-js-minimap.css'
 
 import MenuActionButtons from '../layout/MenuActionButtons.vue'
@@ -206,6 +207,7 @@ const emit = defineEmits([
 	'setTypeOfDiagramForModeler',
 	'toggleConsole',
 	'show-console-notification',
+	'stop-id-following-name',
 ])
 
 const {
@@ -255,7 +257,8 @@ onMounted(async () => {
 	dmnModeler = new DmnJS({
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
-			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule]
+			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule],
+			idFollowsName: idFollowsNameConfig(props, emit),
 		},
 		container: canvas.value,
 		moddleExtensions: {

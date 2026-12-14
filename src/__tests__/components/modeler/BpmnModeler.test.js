@@ -346,6 +346,26 @@ describe('BpmnModeler', () => {
       await flushPromises()
       expect(BpmnJS).toHaveBeenCalled()
     })
+
+    // The id of a new diagram follows the name of its process (CIB7-3115)
+    it('lets the process id follow its name on a new tab', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const IdFollowsNameModule = (await import('../../../components/modeler/behaviors/IdFollowsNameBehavior.js')).default
+      const wrapper = mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: false, idFollowsName: true } })
+      await flushPromises()
+      const options = BpmnJS.mock.calls.at(-1)[0]
+      expect(options.additionalModules).toContain(IdFollowsNameModule)
+      expect(options.idFollowsName.follows()).toBe(true)
+      options.idFollowsName.onIdTypedByHand()
+      expect(wrapper.emitted('stop-id-following-name')).toEqual([[0]])
+    })
+
+    it('keeps the process id of a saved diagram', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: true, idFollowsName: true } })
+      await flushPromises()
+      expect(BpmnJS.mock.calls.at(-1)[0].idFollowsName.follows()).toBe(false)
+    })
   })
 
   describe('bpmn-tools slot', () => {

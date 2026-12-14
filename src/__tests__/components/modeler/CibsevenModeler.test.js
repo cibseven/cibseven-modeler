@@ -872,6 +872,59 @@ describe('CibsevenModeler', () => {
       expect(done).toHaveBeenCalledTimes(1)
     })
 
+    // The id keeps following the name in the properties panel unless it was typed by hand (CIB7-3115)
+    describe('whether the id of the new model follows its name', () => {
+        const createWith = async (event, type, name, id) => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('<bpmn:process id="x"/>') }))
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            startPage(wrapper).vm.$emit(event, 'diagram.xml', type, vi.fn())
+            await flushPromises()
+            const answer = newDiagramMocks.toggle.mock.calls.at(-1)[1]
+            await answer(name, id)
+            await flushPromises()
+            return { wrapper, tab: tabManagerState.tabNavList.value.at(-1) }
+        }
+
+        it.each([
+            ['createNewBpmnc7Diagram', 'bpmn-c7'],
+            ['createNewDmnDiagram', 'dmn'],
+        ])('follows when %s took the id derived from the name', async (event, type) => {
+            const { tab } = await createWith(event, type, 'Invoice approval', 'Invoice_approval')
+            expect(tab.idFollowsName).toBe(true)
+        })
+
+        it('follows when the id was generated because the dialog was turned off', async () => {
+            localStorage.setItem(SKIP_CREATION_MODAL_KEY, 'true')
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('<bpmn:process id="x"/>') }))
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            startPage(wrapper).vm.$emit('createNewBpmnc7Diagram', 'diagram.xml', 'bpmn-c7', vi.fn())
+            await flushPromises()
+            expect(tabManagerState.tabNavList.value.at(-1).idFollowsName).toBe(true)
+        })
+
+        it.each([
+            ['createNewBpmnc7Diagram', 'bpmn-c7'],
+            ['createNewDmnDiagram', 'dmn'],
+        ])('does not follow when the id was typed by hand in the dialog of %s', async (event, type) => {
+            const { tab } = await createWith(event, type, 'Invoice approval', 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+        })
+
+        it('does not follow an id typed without a name', async () => {
+            const { tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', null, 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+        })
+
+        it('stops following when the modeler reports an id typed by hand', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            wrapper.vm.$.setupState.stopIdFollowingName(tabManagerState.tabNavList.value.indexOf(tab))
+            expect(tab.idFollowsName).toBe(false)
+            expect(() => wrapper.vm.$.setupState.stopIdFollowingName(99)).not.toThrow()
+        })
+    })
+
     it('releases the button even when the new model cannot be prepared', async () => {
       localStorage.setItem(SKIP_CREATION_MODAL_KEY, 'true')
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
