@@ -36,14 +36,17 @@ UpdatePropertiesHandler.prototype.execute = function (context) {
     const { element, properties } = context
     const businessObject = element.businessObject
     context.oldProperties = Object.fromEntries(Object.keys(properties).map(key => [key, businessObject[key]]))
+    // Only a different id moves the element, as their isIdChange() decides
+    const idChanges = 'id' in properties && properties.id !== businessObject.id
     Object.assign(businessObject, properties)
-    if ('id' in properties) this._elementRegistry.updateId(element, properties.id)
+    if (idChanges) this._elementRegistry.updateId(element, properties.id)
     return []
 }
 UpdatePropertiesHandler.prototype.revert = function (context) {
     const { element, properties, oldProperties } = context
+    const idChanges = 'id' in properties && oldProperties.id !== element.businessObject.id
     Object.assign(element.businessObject, oldProperties)
-    if ('id' in properties) this._elementRegistry.updateId(element, oldProperties.id)
+    if (idChanges) this._elementRegistry.updateId(element, oldProperties.id)
     return []
 }
 
@@ -250,6 +253,21 @@ describe('IdFollowsNameBehavior', () => {
                 expect(businessObject.id).toBe('Invoice_approval')
             })
 
+            // Otherwise each later name change would offer the taken key again and move off it once more
+            it('remembers a key the server has, for the next name changes', async () => {
+                vi.useFakeTimers()
+                const isTakenRemote = vi.fn(async id => id === 'Invoice')
+                const { businessObject, update, commandStack } = setup({ isTakenRemote })
+                update({ name: 'Invoice' })
+                await vi.advanceTimersByTimeAsync(REMOTE_CHECK_DELAY_MS)
+                const commands = commandStack._stack.length
+                update({ name: 'Invoice.' })
+                expect(businessObject.id).toBe('Invoice_2')
+                await vi.advanceTimersByTimeAsync(REMOTE_CHECK_DELAY_MS)
+                expect(businessObject.id).toBe('Invoice_2')
+                expect(commandStack._stack).toHaveLength(commands + 1)
+            })
+
             it('drops an answer the user has moved on from', async () => {
                 vi.useFakeTimers()
                 let answer
@@ -382,6 +400,53 @@ describe('IdFollowsNameBehavior', () => {
             expect(businessObject.id).toBe('Invoice')
             expect(state.follows).toBe(true)
             expect(commandStack._stack).toHaveLength(commands)
+        })
+
+        // The panel keeps showing the empty value until the model changes, which here it does not
+        it('gives the panel field its id back when the id stays as it is', () => {
+            const { panelField } = setup({ id: 'Invoice', name: 'Invoice' })
+            const shown = vi.fn()
+            panelField('id').addEventListener('input', event => shown(event.target.value))
+            fireInput(panelField('id'), '')
+            leave(panelField('id'))
+            expect(panelField('id').value).toBe('Invoice')
+            expect(shown).toHaveBeenLastCalledWith('Invoice')
+        })
+
+        // @bpmn-io/properties-panel takes a paste into an empty field itself, without an input event
+        it('keeps an id pasted into the emptied panel field', () => {
+            const { businessObject, panelField, update, state } = setup({ name: 'Invoice' })
+            update({ id: 'first_id' })
+            const field = panelField('id')
+            fireInput(field, '')
+            field.dispatchEvent(new Event('paste', { bubbles: true }))
+            field.value = 'my_own_id'
+            // The panel stores the pasted id when the field is left, before the behavior hears of it
+            update({ id: 'my_own_id' })
+            leave(field)
+            expect(businessObject.id).toBe('my_own_id')
+            expect(state.follows).toBe(false)
+        })
+
+        it('keeps an id the panel field holds again when it is left, however it got there', () => {
+            const { businessObject, panelField, update } = setup({ name: 'Invoice' })
+            update({ id: 'first_id' })
+            fireInput(panelField('id'), '')
+            panelField('id').value = 'my_own_id'
+            leave(panelField('id'))
+            expect(businessObject.id).toBe('first_id')
+        })
+
+        // dmn-js sends its canvas box 300 ms after the last keystroke, by then showing the refilled id
+        it('takes the same id sent again for no id of the user\'s', () => {
+            const env = setup({ type: 'dmn:Definitions', id: 'Dmn_abc', name: 'Credit check' })
+            env.update({ id: 'hand_id' })
+            fireInput(env.canvasIdBox(), '')
+            leave(env.canvasIdBox())
+            env.update({ id: 'Credit_check' })
+            expect(env.state.follows).toBe(true)
+            env.update({ name: 'Credit approval' })
+            expect(env.businessObject.id).toBe('Credit_approval')
         })
 
         it('ignores the panel id field of a selected element', () => {

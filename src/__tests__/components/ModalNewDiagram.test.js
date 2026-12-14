@@ -285,6 +285,20 @@ describe('ModalNewDiagram id generated from the name', () => {
         wrapper.unmount()
     })
 
+    it('keeps the duplicate message while the name still gives the same id', async () => {
+        const wrapper = mountModal(id => id === 'Invoice')
+        await open(wrapper, vi.fn())
+        await nameInput(wrapper).setValue('Invoice')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+
+        await nameInput(wrapper).setValue('Invoice.')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice')
+        expect(errors(wrapper)).toContain('modalNewDiagram.duplicatedId')
+        wrapper.unmount()
+    })
+
     it('drops the duplicate message once the name gives another id', async () => {
         const wrapper = mountModal(id => id === 'Invoice')
         await open(wrapper, vi.fn())

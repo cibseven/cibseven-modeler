@@ -96,7 +96,10 @@ let idEditedByHand = false
 
 watch(nameOfProcess, name => {
     if (idEditedByHand) return
-    idOfProcess.value = xmlIdFromName(name)
+    const id = xmlIdFromName(name)
+    // A name that gives the same id, e.g. with a "." added, leaves it a duplicate
+    if (id === idOfProcess.value) return
+    idOfProcess.value = id
     isIdDuplicated.value = false
 })
 

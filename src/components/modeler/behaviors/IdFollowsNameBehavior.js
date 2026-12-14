@@ -81,7 +81,9 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 		const root = canvas.getRootElement()
 		return _isKeyElement(root, canvas) ? root : null
 	}
-	const isFree = (id, element) => _isFreeInDiagram(id, element, elementRegistry) && !isTaken(id)
+	// Keys the server answered as taken, so a later name change does not offer them again
+	const takenOnServer = new Set()
+	const isFree = (id, element) => _isFreeInDiagram(id, element, elementRegistry) && !isTaken(id) && !takenOnServer.has(id)
 
 	// The id itself, or its first free variant; the current id counts as free. Null when none is free.
 	const freeVariant = (id, element) => {
@@ -105,7 +107,9 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 		}
 	}
 
-	// Once typing pauses, a derived id the server already knows moves on to its first variant it does not
+	// Once typing pauses, a derived id the server already knows moves on to its first variant it does
+	// not. That is a command of its own, written after the name change: undoing it goes back to the
+	// taken key, which the save refuses, and the next name change skips it as the answer is kept.
 	let remoteCheck = 0
 	let remoteTimer = null
 	const checkRemotely = (element, derived, applied) => {
@@ -119,6 +123,7 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 					const candidate = _variant(derived, n)
 					if (candidate !== applied && !isFree(candidate, element)) continue
 					const taken = await isTakenRemote(candidate)
+					if (taken) takenOnServer.add(candidate)
 					if (movedOn()) return
 					if (taken) continue
 					if (candidate !== applied) {
@@ -133,20 +138,29 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 		}, REMOTE_CHECK_DELAY_MS)
 	}
 
-	const fillFromName = element => {
+	// The panel keeps showing an invalid value it was given until the model changes; when the id
+	// already is the one from the name, nothing changes, so the field is given the id back
+	const showIdAgain = (field, id) => {
+		if (field?.tagName !== 'INPUT') return
+		field.value = id
+		field.dispatchEvent(new Event('input', { bubbles: true }))
+	}
+
+	const fillFromName = (element, field) => {
 		if (isKeyFixed()) return
 		const derived = xmlIdFromName(element.businessObject.name)
 		const id = derived && freeVariant(derived, element)
 		if (!id) return
 		if (id === element.businessObject.id) {
 			setFollows(true)
+			showIdAgain(field, id)
 			return
 		}
 		writeId(element, id)
 		checkRemotely(element, derived, id)
 	}
 
-	// An id field left empty is filled from the name; one typed into again is the user's id
+	// An id field left empty is filled from the name; one typed or pasted into again is the user's id
 	let emptiedField = null
 	const watchIdField = (container, selector, onlyWithoutSelection) => {
 		if (typeof container?.addEventListener !== 'function') return
@@ -155,16 +169,25 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 			const isKeyField = !(onlyWithoutSelection && selection.get().length) && keyElement()
 			emptiedField = isKeyField && _fieldValue(target) === '' ? target : null
 		}
+		// The panel takes a paste into an empty field without an input event
+		const onPaste = ({ target }) => {
+			if (target === emptiedField) emptiedField = null
+		}
 		const onFocusOut = ({ target }) => {
 			if (!target || target !== emptiedField) return
 			emptiedField = null
+			// A panel field that holds an id again when it is left keeps it (the DMN canvas box shows
+			// the current id again by the time it is left, so only the panel's input is read)
+			if (target.tagName === 'INPUT' && _fieldValue(target) !== '') return
 			const element = keyElement()
-			if (element) fillFromName(element)
+			if (element) fillFromName(element, target)
 		}
 		container.addEventListener('input', onInput)
+		container.addEventListener('paste', onPaste)
 		container.addEventListener('focusout', onFocusOut)
 		eventBus.on('diagram.destroy', () => {
 			container.removeEventListener('input', onInput)
+			container.removeEventListener('paste', onPaste)
 			container.removeEventListener('focusout', onFocusOut)
 		})
 	}
@@ -183,6 +206,9 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 			return
 		}
 		if (changesId && !changesName) {
+			// The same id again is no id of the user's: dmn-js sends its canvas box 300 ms after the
+			// last keystroke, when it may already show the id filled from the name
+			if (properties.id === element.businessObject.id) return
 			// Kept on the command, so undo and redo can restore it
 			context.idFollows = { before: follows(), after: false }
 			return
