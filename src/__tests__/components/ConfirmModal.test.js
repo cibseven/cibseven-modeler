@@ -214,6 +214,24 @@ describe('ConfirmModal', () => {
             expect(cancel).toHaveBeenCalledOnce()
             expect(accept).not.toHaveBeenCalled()
         })
+
+        it('opens the version when the discard dialog is accepted', async () => {
+            const accept = vi.fn()
+            const cancel = vi.fn()
+            const wrapper = mountConfirmModal({ type: 'discard', functionAfterAccepting: accept, functionAfterCanceling: cancel })
+            await wrapper.find('.modal-footer .btn:last-child').trigger('click')
+            expect(accept).toHaveBeenCalledOnce()
+            expect(cancel).not.toHaveBeenCalled()
+        })
+
+        it('keeps the edits when the discard dialog is cancelled', async () => {
+            const accept = vi.fn()
+            const cancel = vi.fn()
+            const wrapper = mountConfirmModal({ type: 'discard', functionAfterAccepting: accept, functionAfterCanceling: cancel })
+            await wrapper.find('.btn-secondary').trigger('click')
+            expect(cancel).toHaveBeenCalledOnce()
+            expect(accept).not.toHaveBeenCalled()
+        })
     })
 
     describe('accessibility', () => {

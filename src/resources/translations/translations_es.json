@@ -206,7 +206,10 @@
     "closeAllBody": "Algunas pestañas tienen cambios sin guardar. Se perderán todos los cambios no guardados.",
     "leaveTitle": "¿Salir del modelador?",
     "leaveBody": "Algunas pestañas tienen cambios sin guardar. Si sale del modelador, se perderán todos los cambios no guardados.",
-    "leaveAccept": "Salir"
+    "leaveAccept": "Salir",
+    "discardTitle": "¿Abrir esta versión?",
+    "discardBody": "Esta pestaña tiene cambios sin guardar. Si abre la versión, se perderán.",
+    "discardAccept": "Abrir versión"
   },
   "deployForm": {
     "loginRefused": "No se aceptó el usuario, la contraseña o el token",

@@ -241,6 +241,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         destroyFormJs,
         getFormId,
         scheduleAutosave,
+        settleAutosave: autosave.settle,
         getFormHistoryList,
         isStoredVersion,
         changeActiveVersion,

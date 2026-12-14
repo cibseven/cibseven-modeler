@@ -34,6 +34,7 @@ const formMocks = vi.hoisted(() => {
     destroyFormJs: vi.fn(),
     getFormId: vi.fn().mockResolvedValue('form1'),
     scheduleAutosave: vi.fn(),
+    settleAutosave: vi.fn().mockResolvedValue(false),
     getFormHistoryList: vi.fn().mockResolvedValue(null),
     changeActiveVersion: vi.fn(),
     isStoredVersion: vi.fn().mockResolvedValue(false),
@@ -195,6 +196,79 @@ describe('FormModeler', () => {
       answer(false)
       await loading
       expect(formMocks.importJson).toHaveBeenCalledWith({ id: 'form1', components: [] })
+    })
+
+    describe('opening a snapshot over unsaved work', () => {
+      const mountWithHook = async (tabElement, confirmDiscardChanges) => {
+        let loadVersion = null
+        const wrapper = mount(FormModeler, {
+          props: { json: '{"id":"form1"}', isModelerVisible: true, isActiveTab: true, tabElementIndex: 0, tabElement, activePropertiesTab: 'properties' },
+          slots: {
+            default: {
+              name: 'HistoryConsumer',
+              setup() {
+                loadVersion = inject('loadVersionHook', null)
+                return () => null
+              },
+            },
+          },
+          global: {
+            provide: { confirmDiscardChanges },
+            stubs: { PropertiesPanel: { template: '<div class="properties-panel-stub" />' }, MenuActionButtons: menuWithRightButtons },
+          },
+        })
+        await flushPromises()
+        return { wrapper, loadVersion: (...args) => loadVersion(...args) }
+      }
+
+      it('asks first and leaves the tab as it is when the user cancels', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
+        const { wrapper, loadVersion } = await mountWithHook({ ...defaultTabElement, canSave: true }, confirmDiscardChanges)
+
+        await loadVersion({ id: 'form1', components: [] }, 2)
+
+        expect(confirmDiscardChanges).toHaveBeenCalledOnce()
+        expect(formMocks.scheduleAutosave).not.toHaveBeenCalled()
+        expect(formMocks.isStoredVersion).not.toHaveBeenCalled()
+        expect(formMocks.importJson).not.toHaveBeenCalledWith({ id: 'form1', components: [] })
+        expect(wrapper.emitted('toggleVersionNotSaved')).toBeUndefined()
+      })
+
+      // Held back while the user decides, it stores neither the discarded edits nor the snapshot
+      it('holds a pending autosave back while asking, and schedules it again when the user keeps the edits', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
+        formMocks.settleAutosave.mockResolvedValueOnce(true)
+        const { loadVersion } = await mountWithHook({ ...defaultTabElement, canSave: true }, confirmDiscardChanges)
+
+        await loadVersion({ id: 'form1', components: [] }, 2)
+
+        expect(formMocks.settleAutosave.mock.invocationCallOrder[0]).toBeLessThan(confirmDiscardChanges.mock.invocationCallOrder[0])
+        expect(formMocks.scheduleAutosave).toHaveBeenCalledOnce()
+      })
+
+      it('opens the snapshot once the user agrees, after the autosave has settled', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(true)
+        const { wrapper, loadVersion } = await mountWithHook({ ...defaultTabElement, canSave: true }, confirmDiscardChanges)
+
+        await loadVersion({ id: 'form1', components: [] }, 2)
+
+        expect(formMocks.settleAutosave).toHaveBeenCalledOnce()
+        expect(formMocks.settleAutosave.mock.invocationCallOrder[0])
+          .toBeLessThan(formMocks.isStoredVersion.mock.invocationCallOrder[0])
+        expect(formMocks.importJson).toHaveBeenCalledWith({ id: 'form1', components: [] })
+        expect(wrapper.emitted('toggleVersionNotSaved')?.at(-1)).toEqual([true, 0])
+      })
+
+      // The snapshot it replaces stays in the history
+      it('does not ask over an opened snapshot without edits', async () => {
+        const confirmDiscardChanges = vi.fn()
+        const { loadVersion } = await mountWithHook({ ...defaultTabElement, changedVersion: true }, confirmDiscardChanges)
+
+        await loadVersion({ id: 'form1', components: [] }, 2)
+
+        expect(confirmDiscardChanges).not.toHaveBeenCalled()
+        expect(formMocks.importJson).toHaveBeenCalledWith({ id: 'form1', components: [] })
+      })
     })
 
     /** Comparing needs two states to compare, as it does for diagrams. */

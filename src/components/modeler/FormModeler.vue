@@ -79,6 +79,7 @@ import { guardFieldEditing } from '../../utils/readOnly.js'
 const formTool = getPlugin('form-tools')
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
+const confirmDiscardChanges = inject('confirmDiscardChanges', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 
 const resizableDiv = ref(null)
@@ -126,13 +127,19 @@ const emit = defineEmits([
 	'updateStoredLocalStorageTabNavList',
 ])
 const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXmlAfterUpdate, restartFormJs, destroyFormJs, getFormId, formEditor,
-	formHistoryListComp, activeVersion, changeActiveVersion, isStoredVersion, scheduleAutosave } = useForm(props, emit, canvas, propertyPanel)
+	formHistoryListComp, activeVersion, changeActiveVersion, isStoredVersion, scheduleAutosave, settleAutosave } = useForm(props, emit, canvas, propertyPanel)
 
 // Restoring loads the snapshot into the editor and becomes the newest version once it is
 // saved, so saving waits for an edit, as it does after loading a diagram version.
 // The newest snapshot is what is already stored, so opening it changes nothing. The history is
-// asked before the import, so no edit can land between the import and resetting canSave
+// asked before the import, so no edit can land between the import and resetting canSave.
+// Edits are only replaced once the user agrees; a pending autosave waits meanwhile, as in the diagrams
 provide('loadVersionHook', async (schema, version) => {
+	const dropped = await settleAutosave()
+	if (props.tabElement.canSave && confirmDiscardChanges && !(await confirmDiscardChanges())) {
+		if (dropped) scheduleAutosave()
+		return
+	}
 	const stored = await isStoredVersion(version)
 	await importJson(schema)
 	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)

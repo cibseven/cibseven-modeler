@@ -24,16 +24,26 @@
  *
  * @param {Function} saveFn - invoked when the debounce elapses (typically the diagram's autosave save call)
  * @param {{ enabled: boolean, delayMs?: number } | null} options - reactive options; autosave runs only while `enabled`
- * @returns {{ schedule: () => void, cancel: () => void }}
+ * @returns {{ schedule: () => void, cancel: () => boolean, settle: () => Promise<boolean> }}
  */
 export default function useAutosave(saveFn, options) {
 	const DEFAULT_DELAY_MS = 2000
 	let timer = null
+	let running = null
 
+	// Answers whether there was a pending autosave to drop
 	const cancel = () => {
-		if (timer) {
-			clearTimeout(timer)
-			timer = null
+		if (!timer) return false
+		clearTimeout(timer)
+		timer = null
+		return true
+	}
+
+	const runSave = async () => {
+		try {
+			await saveFn()
+		} catch (error) {
+			console.error('Autosave failed', error)
 		}
 	}
 
@@ -41,11 +51,22 @@ export default function useAutosave(saveFn, options) {
 		if (!options?.enabled) return
 		cancel()
 		const delay = options.delayMs ?? DEFAULT_DELAY_MS
-		timer = setTimeout(() => {
+		timer = setTimeout(async () => {
 			timer = null
-			saveFn()
+			const run = runSave()
+			running = run
+			await run
+			if (running === run) running = null
 		}, delay)
 	}
 
-	return { schedule, cancel }
+	// Drops a pending autosave and waits for one that already started. Answers whether one was
+	// dropped, so the caller can schedule it again
+	const settle = async () => {
+		const dropped = cancel()
+		await running
+		return dropped
+	}
+
+	return { schedule, cancel, settle }
 }

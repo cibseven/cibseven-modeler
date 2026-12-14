@@ -206,7 +206,10 @@
 		"closeAllBody": "Some tabs have unsaved changes. All unsaved changes will be lost.",
 		"leaveTitle": "Leave the modeler?",
 		"leaveBody": "Some tabs have unsaved changes. If you leave the modeler, all unsaved changes will be lost.",
-		"leaveAccept": "Leave"
+		"leaveAccept": "Leave",
+		"discardTitle": "Open this version?",
+		"discardBody": "This tab has unsaved changes. If you open the version, they will be lost.",
+		"discardAccept": "Open version"
 	},
 	"deployForm": {
 		"loginRefused": "The user name, password or token was not accepted",

@@ -78,4 +78,65 @@ describe('useAutosave', () => {
         vi.advanceTimersByTime(1)
         expect(saveFn).toHaveBeenCalledTimes(1)
     })
+
+    it('settle resolves at once, and drops nothing, when no save is pending or running', async () => {
+        const { settle } = useAutosave(vi.fn(), { enabled: true, delayMs: 100 })
+        await expect(settle()).resolves.toBe(false)
+    })
+
+    it('settle drops a pending save and says so, so it can be scheduled again', async () => {
+        const saveFn = vi.fn()
+        const { schedule, settle } = useAutosave(saveFn, { enabled: true, delayMs: 100 })
+        schedule()
+        await expect(settle()).resolves.toBe(true)
+        vi.runAllTimers()
+        expect(saveFn).not.toHaveBeenCalled()
+    })
+
+    it('settle waits for a save that already started', async () => {
+        let finish
+        const saveFn = vi.fn(() => new Promise(resolve => { finish = resolve }))
+        const { schedule, settle } = useAutosave(saveFn, { enabled: true, delayMs: 100 })
+        schedule()
+        vi.advanceTimersByTime(100)
+        let settled = false
+        const waiting = settle().then(() => { settled = true })
+        await Promise.resolve()
+        expect(settled).toBe(false)
+        finish()
+        await waiting
+        expect(settled).toBe(true)
+        await expect(settle()).resolves.toBe(false)
+    })
+
+    it('settle resolves when the save fails, which is logged', async () => {
+        const error = new Error('down')
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const { schedule, settle } = useAutosave(vi.fn().mockRejectedValue(error), { enabled: true, delayMs: 100 })
+        schedule()
+        vi.advanceTimersByTime(100)
+        await expect(settle()).resolves.toBe(false)
+        expect(consoleError).toHaveBeenCalledWith('Autosave failed', error)
+        consoleError.mockRestore()
+    })
+
+    it('settle waits for the later of two overlapping saves', async () => {
+        const finishers = []
+        const saveFn = vi.fn(() => new Promise(resolve => { finishers.push(resolve) }))
+        const { schedule, settle } = useAutosave(saveFn, { enabled: true, delayMs: 100 })
+        schedule()
+        vi.advanceTimersByTime(100)
+        schedule()
+        vi.advanceTimersByTime(100)
+        finishers[0]()
+        await Promise.resolve()
+        await Promise.resolve()
+        let settled = false
+        const waiting = settle().then(() => { settled = true })
+        await Promise.resolve()
+        expect(settled).toBe(false)
+        finishers[1]()
+        await waiting
+        expect(settled).toBe(true)
+    })
 })
