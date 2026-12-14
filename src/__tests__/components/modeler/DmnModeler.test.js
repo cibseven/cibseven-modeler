@@ -16,7 +16,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { ref, inject } from 'vue'
 
 const dmnInstance = vi.hoisted(() => {
   const canvas = { zoom: vi.fn() }
@@ -99,16 +98,8 @@ vi.mock('camunda-dmn-moddle/resources/camunda.json', () => ({ default: {} }))
 // The real autosave, with its settle call watched
 const autosaveMocks = vi.hoisted(() => ({ settle: null, schedule: null, cancel: null }))
 vi.mock('../../../composables/useAutosave.js', async importOriginal => {
-  const real = await importOriginal()
-  return {
-    default: (saveFn, options) => {
-      const autosave = real.default(saveFn, options)
-      autosaveMocks.settle = vi.spyOn(autosave, 'settle')
-      autosaveMocks.schedule = vi.spyOn(autosave, 'schedule')
-      autosaveMocks.cancel = vi.spyOn(autosave, 'cancel')
-      return autosave
-    },
-  }
+  const { spyOnAutosave } = await import('../../helpers/loadVersionHookTests.js')
+  return spyOnAutosave(await importOriginal(), autosaveMocks)
 })
 vi.mock('../../../composables/useModeler.js', () => ({
   default: () => modelerMocks,
@@ -120,6 +111,7 @@ vi.mock('../../../composables/usePropertiesPanel.js', () => ({
 
 import DmnModeler from '../../../components/modeler/DmnModeler.vue'
 import { defaultTabElement } from '../../helpers/modelerTestUtils.js'
+import { describeLoadVersionHook } from '../../helpers/loadVersionHookTests.js'
 
 const layoutStubs = {
   PropertiesPanel: {
@@ -137,7 +129,7 @@ const layoutStubs = {
   MenuActionButtons: { template: '<div><slot name="leftButtons" /><slot name="rightButtons" /></div>' },
 }
 
-function mountDmnModeler(props = {}) {
+function mountDmnModeler(props = {}, provide = {}) {
   return mount(DmnModeler, {
     props: {
       xml: '',
@@ -151,6 +143,7 @@ function mountDmnModeler(props = {}) {
     global: {
       stubs: layoutStubs,
       mocks: { $t: (k) => k },
+      provide,
     },
   })
 }
@@ -349,154 +342,11 @@ describe('DmnModeler', () => {
     })
   })
 
-  // The enterprise version button opens a snapshot through this hook
-  describe('loadVersionHook', () => {
-    const originalHistory = modelerMocks.processHistoryListComp
-    let loadVersion = null
-    const versionButton = {
-      name: 'VersionButtonStub',
-      setup() {
-        loadVersion = inject('loadVersionHook', null)
-        return () => null
-      },
-    }
-    const mountWithVersionButton = (tabElement = defaultTabElement, provide = {}) => mount(DmnModeler, {
-      props: { xml: '', tabElementIndex: 0, tabElement, isModelerVisible: false, isActiveTab: true, consoleErrors: '' },
-      global: { stubs: layoutStubs, mocks: { $t: (k) => k }, provide: { versionButtonComponent: versionButton, ...provide } },
-    })
-
-    beforeEach(() => {
-      loadVersion = null
-      modelerMocks.processHistoryListComp = ref([{ version: 3 }, { version: 2 }])
-    })
-    afterEach(() => { modelerMocks.processHistoryListComp = originalHistory })
-
-    it('marks an older snapshot as not saved and keeps save waiting for an edit', async () => {
-      mountWithVersionButton()
-      await flushPromises()
-
-      await loadVersion('<definitions id="v2"/>', 2)
-
-      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-      expect(modelerMocks.isStoredVersion).toHaveBeenCalledWith(2)
-      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
-      expect(modelerMocks.toggleEnableSave).toHaveBeenLastCalledWith(false, 0)
-      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(2)
-    })
-
-    it('leaves the tab clean when the newest snapshot, the stored one, is opened', async () => {
-      modelerMocks.isStoredVersion.mockResolvedValueOnce(true)
-      mountWithVersionButton()
-      await flushPromises()
-
-      await loadVersion('<definitions id="v3"/>', 3)
-
-      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(false, 0)
-      expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalledWith(true, 0)
-      expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(3)
-    })
-
-    // An edit made while the history request runs must not be wiped by resetting canSave
-    it('imports the snapshot only once the history has answered', async () => {
-      let answer
-      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { answer = resolve }))
-      mountWithVersionButton()
-      await flushPromises()
-
-      const loading = loadVersion('<definitions id="v2"/>', 2)
-      await flushPromises()
-      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-
-      answer(false)
-      await loading
-      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-      expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
-    })
-
-    it('opens only the newest pick when an older one is still waiting for the history', async () => {
-      let olderAnswer
-      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { olderAnswer = resolve }))
-      mountWithVersionButton()
-      await flushPromises()
-
-      const older = loadVersion('<definitions id="v1"/>', 1)
-      await flushPromises()
-      await loadVersion('<definitions id="v2"/>', 2)
-      olderAnswer(false)
-      await older
-
-      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<definitions id="v1"/>')
-      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-      expect(modelerMocks.changeActiveVersion).not.toHaveBeenCalledWith(1)
-      expect(modelerMocks.changeActiveVersion).toHaveBeenLastCalledWith(2)
-    })
-
-    // Else the guard takes the leftover timer for edits and asks over a saved tab
-    it('drops the pending autosave on a manual save, not on an autosave', async () => {
-      const wrapper = mountWithVersionButton()
-      await flushPromises()
-
-      await wrapper.vm._saveDiagram(true)
-      expect(autosaveMocks.cancel).not.toHaveBeenCalled()
-      await wrapper.vm._saveDiagram()
-      expect(autosaveMocks.cancel).toHaveBeenCalledOnce()
-      expect(modelerMocks.saveDecisionTable).toHaveBeenCalledTimes(2)
-    })
-
-    describe('over unsaved work', () => {
-      it('asks first and leaves the tab as it is when the user cancels', async () => {
-        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
-        mountWithVersionButton({ ...defaultTabElement, canSave: true }, { confirmDiscardChanges })
-        await flushPromises()
-
-        await loadVersion('<definitions id="v2"/>', 2)
-
-        expect(confirmDiscardChanges).toHaveBeenCalledOnce()
-        expect(modelerMocks.isStoredVersion).not.toHaveBeenCalled()
-        expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-        expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalled()
-        expect(modelerMocks.changeActiveVersion).not.toHaveBeenCalledWith(2)
-      })
-
-      // Held back while the user decides, it stores neither the discarded edits nor the version
-      it('holds a pending autosave back while asking, and schedules it again when the user keeps the edits', async () => {
-        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
-        mountWithVersionButton({ ...defaultTabElement, canSave: true }, { confirmDiscardChanges })
-        await flushPromises()
-        autosaveMocks.settle.mockResolvedValueOnce(true)
-
-        await loadVersion('<definitions id="v2"/>', 2)
-
-        expect(autosaveMocks.settle.mock.invocationCallOrder[0]).toBeLessThan(confirmDiscardChanges.mock.invocationCallOrder[0])
-        expect(autosaveMocks.schedule).toHaveBeenCalledOnce()
-      })
-
-      it('opens the version once the user agrees, after the autosave has settled', async () => {
-        const confirmDiscardChanges = vi.fn().mockResolvedValue(true)
-        mountWithVersionButton({ ...defaultTabElement, canSave: true }, { confirmDiscardChanges })
-        await flushPromises()
-
-        await loadVersion('<definitions id="v2"/>', 2)
-
-        expect(autosaveMocks.settle).toHaveBeenCalledOnce()
-        expect(autosaveMocks.settle.mock.invocationCallOrder[0])
-          .toBeLessThan(modelerMocks.isStoredVersion.mock.invocationCallOrder[0])
-        expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-        expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
-        expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(2)
-      })
-
-      // The version it replaces stays in the history
-      it('does not ask over an opened version without edits', async () => {
-        const confirmDiscardChanges = vi.fn()
-        mountWithVersionButton({ ...defaultTabElement, changedVersion: true }, { confirmDiscardChanges })
-        await flushPromises()
-
-        await loadVersion('<definitions id="v2"/>', 2)
-
-        expect(confirmDiscardChanges).not.toHaveBeenCalled()
-        expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
-      })
-    })
+  describeLoadVersionHook({
+    mount: (tabElement, provide) => mountDmnModeler({ tabElement }, provide),
+    xml: id => `<definitions id="${id}"/>`,
+    modelerMocks,
+    autosaveMocks,
+    saveCall: 'saveDecisionTable',
   })
 })
