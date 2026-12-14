@@ -360,6 +360,14 @@ describe('BpmnModeler', () => {
       expect(wrapper.emitted('stop-id-following-name')).toEqual([[0]])
     })
 
+    // bpmn.io waits 600 ms by default before a typed field reaches the diagram
+    it('writes typed panel fields to the diagram after 200 ms', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      mountBpmnModeler()
+      await flushPromises()
+      expect(BpmnJS.mock.calls.at(-1)[0].debounceInput).toBe(200)
+    })
+
     it('keeps the process id of a saved diagram', async () => {
       const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
       mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: true, idFollowsName: true } })

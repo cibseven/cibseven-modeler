@@ -109,6 +109,7 @@ import 'dmn-js-decision-table/assets/css/dmn-js-decision-table.css'
 import 'dmn-js-properties-panel/dist/assets/properties-panel.css'
 import minimapModule from 'diagram-js-minimap'
 import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
+import { PROPERTIES_PANEL_DEBOUNCE_MS } from '../../constants/propertiesPanel.js'
 import 'diagram-js-minimap/assets/diagram-js-minimap.css'
 
 import MenuActionButtons from '../layout/MenuActionButtons.vue'
@@ -259,6 +260,7 @@ onMounted(async () => {
 			propertiesPanel: { parent: dmnProperties.value },
 			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule],
 			idFollowsName: idFollowsNameConfig(props, emit),
+			debounceInput: PROPERTIES_PANEL_DEBOUNCE_MS,
 		},
 		container: canvas.value,
 		moddleExtensions: {

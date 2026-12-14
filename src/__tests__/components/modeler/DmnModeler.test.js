@@ -338,6 +338,14 @@ describe('DmnModeler', () => {
       drd.idFollowsName.onIdTypedByHand()
       expect(wrapper.emitted('stop-id-following-name')).toEqual([[0]])
     })
+
+    // bpmn.io waits 600 ms by default before a typed field reaches the diagram
+    it('writes typed panel fields to the diagram after 200 ms', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      mountDmnModeler()
+      await flushPromises()
+      expect(DmnJS.mock.calls.at(-1)[0].drd.debounceInput).toBe(200)
+    })
   })
 
   describe('exposed methods', () => {

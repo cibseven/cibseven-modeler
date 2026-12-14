@@ -163,6 +163,7 @@ import ElementTemplateChooserModule from '@bpmn-io/element-template-chooser'
 import ElementTemplateIconRendererModule from './element-templates/IconRendererModule.js'
 import MakeRoomOnExpandBehaviorModule from './behaviors/MakeRoomOnExpandBehavior.js'
 import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
+import { PROPERTIES_PANEL_DEBOUNCE_MS } from '../../constants/propertiesPanel.js'
 import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json'
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
@@ -573,6 +574,7 @@ const initializeCamunda7Modeler = () => {
 			lintModule
 		],
 		idFollowsName: idFollowsNameConfig(props, emit),
+		debounceInput: PROPERTIES_PANEL_DEBOUNCE_MS,
 		elementTemplates: props.elementTemplateJson, //templates for camunda 7
 		moddleExtensions: {
 			camunda: CamundaModdleDescriptors// for camunda 7
