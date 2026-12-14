@@ -100,9 +100,10 @@ watch(nameOfProcess, name => {
     isIdDuplicated.value = false
 })
 
-const onIdInput = () => {
+// Reads the field itself, not idOfProcess, so it does not depend on v-model updating first
+const onIdInput = event => {
     isIdDuplicated.value = false
-    idEditedByHand = idOfProcess.value !== ''
+    idEditedByHand = event.target.value !== ''
 }
 // One answer per opening: every answer opens a diagram tab, so a double click, a second Enter or
 // Accept followed by "Do it later" would open two (CIB7-2827)

@@ -736,15 +736,32 @@ describe('xmlIdFromName', () => {
         ['.dot first', 'dot_first'],
         ['__under first', 'under_first'],
         ['a:b', 'a_b'],
+        // A separator next to a space folds into the one "_"
+        ['Invoice - DE', 'Invoice_DE'],
+        ['Invoice . DE', 'Invoice_DE'],
+        ['a._b', 'a_b'],
+        ['v1.2-beta', 'v1.2-beta'],
+        // Separators at the end go too
+        ['Approval -', 'Approval'],
+        ['Approval.', 'Approval'],
+        // Letters without an accent to strip are spelled out, not cut out
+        ['Søren Łódź', 'Soren_Lodz'],
+        ['Æble Œuvre Đorđe', 'Aeble_Oeuvre_Dorde'],
     ])('derives %j as %j', (name, id) => {
         expect(xmlIdFromName(name)).toBe(id)
+    })
+
+    it('gives the same id for a name with composed or decomposed umlauts', () => {
+        const decomposed = 'Rechnungsprüfung Größe'.normalize('NFD')
+        expect(decomposed).not.toBe('Rechnungsprüfung Größe')
+        expect(xmlIdFromName(decomposed)).toBe('Rechnungspruefung_Groesse')
     })
 
     it.each(['', '   ', '()', 'Счёт', null, undefined])('gives an empty id for %j', name => {
         expect(xmlIdFromName(name)).toBe('')
     })
 
-    it.each(['Invoice approval (DE)', '2024 budget', 'Größe & Gewicht', '-x', 'a.b-c d'])('derives a valid id from %j', name => {
+    it.each(['Invoice approval (DE)', '2024 budget', 'Größe & Gewicht', '-x', 'a.b-c d', 'Invoice - DE', 'Søren Łódź'])('derives a valid id from %j', name => {
         expect(isValidXmlId(xmlIdFromName(name))).toBe(true)
     })
 
@@ -752,6 +769,7 @@ describe('xmlIdFromName', () => {
         expect(xmlIdFromName('a'.repeat(150))).toHaveLength(100)
         expect(xmlIdFromName(`${'a'.repeat(9)} b`, 10)).toBe('aaaaaaaaa')
         expect(xmlIdFromName('1234567890', 5)).toBe('_1234')
+        expect(xmlIdFromName('abcd-efgh', 5)).toBe('abcd')
     })
 })
 
