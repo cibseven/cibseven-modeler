@@ -295,6 +295,25 @@ describe('useFileImport', () => {
             expect(deps.tabNavList.value[0].isSaved).toBe(false)
         })
 
+        /** The import decides what is stored, so a version only opened in the tab does not count as stored. */
+        it('compares with the stored model, not with a version opened in the tab', async () => {
+            const deps = makeDeps()
+            m.fetchProcessByKey.mockResolvedValue({ id: 'db9', name: 'Proc A', processkey: 'procA', folderId: 'general' })
+            deps.tabNavList.value = [{ id: 'db9', key: 'procA', type: 'bpmn-c7', folderId: 'general', isSaved: true, canSave: false, changedVersion: true }]
+            // The file equals the opened version, but the stored model is another one
+            deps.editorXML.value = [bpmn('procA')]
+            deps.store.state.modeler.processes.processSelected = bpmn('procA-OLD')
+            const { handleFile, resolveConflict } = useFileImport(deps)
+
+            const p = handleFile(fileEvent([{ name: 'a.bpmn', content: bpmn('procA') }]))
+            await waitForModal(deps)
+
+            expect(deps.modalData.value.xmlFromModeler).toBe(bpmn('procA-OLD'))
+            resolveConflict('replace')
+            await p
+            expect(m.updateDiagramProcess).toHaveBeenCalledOnce()
+        })
+
         /** The dialog has to say where it found it, now that "the modeler" is more than one place. */
         it('names the folder the existing diagram lives in', async () => {
             const deps = makeDeps()

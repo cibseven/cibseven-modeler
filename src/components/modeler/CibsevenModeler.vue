@@ -186,6 +186,11 @@
 		:functionAfterAccepting="confirmLeave" :functionAfterCanceling="cancelLeave"
 		@hideModal="showLeaveModal = false" @modalClosed="cancelLeave">
 	</ConfirmModal>
+	<ConfirmModal ref="discardModal" :showModal="showDiscardModal" type="discard"
+		:title="$t('tabs.discardTitle')" :body="$t('tabs.discardBody')" :acceptLabel="$t('tabs.discardAccept')"
+		:functionAfterAccepting="acceptDiscard" :functionAfterCanceling="cancelDiscard"
+		@hide-modal="showDiscardModal = false" @modal-closed="cancelDiscard">
+	</ConfirmModal>
 	<!-- Polite live region: announces transient async states (loading, deploying, saving)
 	     to assistive tech. Success/error completion is announced by the toast (role="alert"). -->
 	<div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ statusMessage }}</div>
@@ -223,6 +228,7 @@ import DropZone from '../DropZone.vue'
 import useTabManager from '../../composables/useTabManager.js'
 import useFileImport from '../../composables/useFileImport.js'
 import { useUnsavedChangesGuard } from '../../composables/useUnsavedChangesGuard.js'
+import { useDiscardConfirm } from '../../composables/useDiscardConfirm.js'
 import { DIAGRAM_TYPE, SKIP_CREATION_MODAL_KEY } from '../../constants/diagramTypes.js'
 import { keyExistsRemote, fetchProcessByKey } from '../../services/processService.js'
 import { fetchUserFolder } from '../../services/folderService.js'
@@ -278,6 +284,15 @@ const currentDiagramType = ref('')
 const { tabNavList, tabNavListXml, editorXML, _copyArray, _saveTabNavSavedLocalStorage, _loadTabNavList, _closeSelectedTab, orderTabNavListHiddenTab: _orderTabNavListHiddenTab } = useTabManager(modeler)
 const orderTabNavListHiddenTab = idx => _orderTabNavListHiddenTab(idx, () => selectedTab(0))
 const { showLeaveModal, confirmLeave, cancelLeave } = useUnsavedChangesGuard(() => tabNavList.value.some(hasUnsavedChanges))
+// Opening a version replaces what the tab shows, so the modelers ask first when it has edits
+const { showDiscardModal, confirmDiscardChanges, acceptDiscard, cancelDiscard } = useDiscardConfirm()
+provide('confirmDiscardChanges', confirmDiscardChanges)
+const discardModal = ref(null)
+// For a tab closed while it asks
+provide('cancelDiscardChanges', () => {
+	cancelDiscard()
+	discardModal.value?.hide()
+})
 const consoleErrorsList = ref([])
 const modelerTabPanes = ref(null) // gets the reference of the navigation tab
 const modelerTabNav = ref(null) //to call the switch tab method

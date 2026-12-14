@@ -122,6 +122,20 @@ vi.mock('../../../plugins/pluginsConfig', () => ({
   getPlugin: vi.fn(() => null),
 }))
 
+// The real autosave, with its settle call watched
+const autosaveMocks = vi.hoisted(() => ({ settle: null, schedule: null, cancel: null }))
+vi.mock('../../../composables/useAutosave.js', async importOriginal => {
+  const real = await importOriginal()
+  return {
+    default: (saveFn, options) => {
+      const autosave = real.default(saveFn, options)
+      autosaveMocks.settle = vi.spyOn(autosave, 'settle')
+      autosaveMocks.schedule = vi.spyOn(autosave, 'schedule')
+      autosaveMocks.cancel = vi.spyOn(autosave, 'cancel')
+      return autosave
+    },
+  }
+})
 vi.mock('../../../composables/useModeler.js', () => ({
   default: () => modelerMocks,
 }))
@@ -443,6 +457,92 @@ describe('BpmnModeler', () => {
       await loading
       expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
       expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+    })
+
+    it('opens only the newest pick when an older one is still waiting for the history', async () => {
+      let olderAnswer
+      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { olderAnswer = resolve }))
+      mountBpmnModeler({}, { versionButtonComponent: versionButton })
+      await flushPromises()
+
+      const older = loadVersion('<bpmn:definitions id="v1"/>', 1)
+      await flushPromises()
+      await loadVersion('<bpmn:definitions id="v2"/>', 2)
+      olderAnswer(false)
+      await older
+
+      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v1"/>')
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+      expect(modelerMocks.changeActiveVersion).not.toHaveBeenCalledWith(1)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenLastCalledWith(2)
+    })
+
+    // Else the guard takes the leftover timer for edits and asks over a saved tab
+    it('drops the pending autosave on a manual save, not on an autosave', async () => {
+      const wrapper = mountBpmnModeler({}, { versionButtonComponent: versionButton })
+      await flushPromises()
+
+      await wrapper.vm._saveDiagram(true)
+      expect(autosaveMocks.cancel).not.toHaveBeenCalled()
+      await wrapper.vm._saveDiagram()
+      expect(autosaveMocks.cancel).toHaveBeenCalledOnce()
+      expect(modelerMocks.saveProcess).toHaveBeenCalledTimes(2)
+    })
+
+    describe('over unsaved work', () => {
+      it('asks first and leaves the tab as it is when the user cancels', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
+        mountBpmnModeler({ tabElement: { ...defaultTabElement, canSave: true } }, { versionButtonComponent: versionButton, confirmDiscardChanges })
+        await flushPromises()
+
+        await loadVersion('<bpmn:definitions id="v2"/>', 2)
+
+        expect(confirmDiscardChanges).toHaveBeenCalledOnce()
+        expect(modelerMocks.isStoredVersion).not.toHaveBeenCalled()
+        expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+        expect(modelerMocks.toggleVersionNotSaved).not.toHaveBeenCalled()
+        expect(modelerMocks.changeActiveVersion).not.toHaveBeenCalledWith(2)
+      })
+
+      // Held back while the user decides, it stores neither the discarded edits nor the version
+      it('holds a pending autosave back while asking, and schedules it again when the user keeps the edits', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(false)
+        mountBpmnModeler({ tabElement: { ...defaultTabElement, canSave: true } }, { versionButtonComponent: versionButton, confirmDiscardChanges })
+        await flushPromises()
+        autosaveMocks.settle.mockResolvedValueOnce(true)
+
+        await loadVersion('<bpmn:definitions id="v2"/>', 2)
+
+        expect(autosaveMocks.settle.mock.invocationCallOrder[0]).toBeLessThan(confirmDiscardChanges.mock.invocationCallOrder[0])
+        expect(autosaveMocks.schedule).toHaveBeenCalledOnce()
+      })
+
+      it('opens the version once the user agrees, after the autosave has settled', async () => {
+        const confirmDiscardChanges = vi.fn().mockResolvedValue(true)
+        mountBpmnModeler({ tabElement: { ...defaultTabElement, canSave: true } }, { versionButtonComponent: versionButton, confirmDiscardChanges })
+        await flushPromises()
+
+        await loadVersion('<bpmn:definitions id="v2"/>', 2)
+
+        expect(autosaveMocks.settle).toHaveBeenCalledOnce()
+        expect(autosaveMocks.settle.mock.invocationCallOrder[0])
+          .toBeLessThan(modelerMocks.isStoredVersion.mock.invocationCallOrder[0])
+        expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+        expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+        expect(modelerMocks.changeActiveVersion).toHaveBeenCalledWith(2)
+      })
+
+      // The version it replaces stays in the history
+      it('does not ask over an opened version without edits', async () => {
+        const confirmDiscardChanges = vi.fn()
+        mountBpmnModeler({ tabElement: { ...defaultTabElement, changedVersion: true } }, { versionButtonComponent: versionButton, confirmDiscardChanges })
+        await flushPromises()
+
+        await loadVersion('<bpmn:definitions id="v2"/>', 2)
+
+        expect(confirmDiscardChanges).not.toHaveBeenCalled()
+        expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<bpmn:definitions id="v2"/>')
+      })
     })
   })
 })

@@ -206,7 +206,10 @@
     "closeAllBody": "Einige Tabs haben ungespeicherte Änderungen. Alle ungespeicherten Änderungen gehen verloren.",
     "leaveTitle": "Modeler verlassen?",
     "leaveBody": "Einige Tabs haben ungespeicherte Änderungen. Wenn Sie den Modeler verlassen, gehen alle ungespeicherten Änderungen verloren.",
-    "leaveAccept": "Verlassen"
+    "leaveAccept": "Verlassen",
+    "discardTitle": "Diese Version öffnen?",
+    "discardBody": "Dieser Tab hat ungespeicherte Änderungen. Wenn Sie die Version öffnen, gehen sie verloren.",
+    "discardAccept": "Version öffnen"
   },
   "deployForm": {
     "loginRefused": "Benutzername, Passwort oder Token wurden nicht akzeptiert",

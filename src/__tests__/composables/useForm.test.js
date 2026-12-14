@@ -115,6 +115,20 @@ describe('useForm scheduleAutosave', () => {
     expect(saveMock).not.toHaveBeenCalled()
   })
 
+  // The manual save stores the edits the pending autosave was for
+  it('drops a pending autosave when the user saves', async () => {
+    const { scheduleAutosave, initializeFormEditor, save } = withSetup(
+      { tabElement: { id: 'tab1', key: 'form1', sessionId: null, type: 'form', isSaved: true } },
+      { autosaveOptions })
+
+    await initializeFormEditor()
+    scheduleAutosave()
+    await save()
+    await vi.advanceTimersByTimeAsync(20)
+
+    expect(saveMock).toHaveBeenCalledOnce()
+  })
+
   it('does nothing while autosave is off', async () => {
     const { scheduleAutosave, initializeFormEditor } = withSetup(
       { tabElement: { id: 'tab1', key: 'form1', sessionId: null, type: 'form', isSaved: true } },

@@ -196,6 +196,7 @@ import { getPlugin } from '../../plugins/pluginsConfig'
 //composables
 import useModeler from '../../composables/useModeler.js'
 import useAutosave from '../../composables/useAutosave.js'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 import useCustomizedTemplateModal from '../../composables/customizedTemplateModal.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel'
 import useMonacoEditor from '../../composables/useMonacoEditor.js'
@@ -347,9 +348,13 @@ const toggleFullscreen = async () => {
 }
 const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenElement }
 
+const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
+	if (!stillCurrent()) return
 	await _openDiagram(xml)
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
@@ -657,7 +662,11 @@ const _validate = async xml => {
 	validate(bpmnModeler, xml)
 }
 
-const _saveDiagram = async (isAutosave = false) => await saveProcess(bpmnModeler, typeOfDiagram, _setupDiagramFunctions, _updatetemplatesListButton, isAutosave)
+const _saveDiagram = async (isAutosave = false) => {
+	// A manual save stores the edits the pending autosave was for
+	if (!isAutosave) autosave.cancel()
+	return await saveProcess(bpmnModeler, typeOfDiagram, _setupDiagramFunctions, _updatetemplatesListButton, isAutosave)
+}
 
 const _mapScriptLanguage = scriptFormat => {
 	// CIBseven script task languages: Groovy, JavaScript, JRuby (ruby), Jython (python).

@@ -117,6 +117,7 @@ import MonacoConsole from '../monaco/MonacoConsole.vue'
 import MonacoThemeScope from '../layout/MonacoThemeScoped.vue'
 import useModeler from '../../composables/useModeler.js'
 import useAutosave from '../../composables/useAutosave.js'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 import usePropertiesPanel from '../../composables/usePropertiesPanel.js'
 import { getTagValueFromXml } from '../../utils.js'
 
@@ -234,10 +235,14 @@ const autosaveOptions = inject('autosaveOptions', null)
 const AutosaveIndicatorComponent = inject('autosaveIndicatorComponent', null)
 const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 
+const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
 	const migratedXml = await migrateDiagram(xml)
+	if (!stillCurrent()) return
 	await validate(dmnModeler, migratedXml)
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
@@ -489,7 +494,11 @@ const createObserver = divToObserve => {
 }
 
 
-const _saveDiagram = (isAutosave = false) => saveDecisionTable(dmnModeler, props.tabElement.type, isAutosave)
+const _saveDiagram = (isAutosave = false) => {
+	// A manual save stores the edits the pending autosave was for
+	if (!isAutosave) autosave.cancel()
+	return saveDecisionTable(dmnModeler, props.tabElement.type, isAutosave)
+}
 
 const _saveXmlAfterUpdate = (isBpmn, updatedXml, tabElementIndex) => {
 	saveXmlAfterUpdate(false, updatedXml, tabElementIndex, dmnModeler)

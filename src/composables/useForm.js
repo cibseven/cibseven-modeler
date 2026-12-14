@@ -118,6 +118,8 @@ export default function useForm(props, emit, canvas, propertyPanel) {
     const { save: _sharedSave } = useDiagramSave(props, emit, { checkSessionHook, createSessionHook })
 
     const save = async (isAutosave = false) => {
+      // A manual save stores the edits the pending autosave was for
+      if (!isAutosave) autosave.cancel()
       // The form id is the backend key (unique & not-null). Never save without one,
       // otherwise the request fails with a confusing constraint error.
       const newFormId = json?.id
@@ -241,6 +243,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         destroyFormJs,
         getFormId,
         scheduleAutosave,
+        settleAutosave: autosave.settle,
         getFormHistoryList,
         isStoredVersion,
         changeActiveVersion,

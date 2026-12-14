@@ -71,6 +71,7 @@ import MenuActionButtons from '../layout/MenuActionButtons.vue'
 import PropertiesPanel from '../layout/PropertiesPanel.vue'
 import usePropertiesPanel from '../../composables/usePropertiesPanel'
 import useForm from '../../composables/useForm'
+import { useVersionLoadGuard } from '../../composables/useVersionLoadGuard.js'
 
 import { ref, onMounted, onBeforeUnmount, computed, onUpdated, watch, nextTick, inject, provide } from 'vue'
 import { getPlugin } from '../../plugins/pluginsConfig'
@@ -126,14 +127,18 @@ const emit = defineEmits([
 	'updateStoredLocalStorageTabNavList',
 ])
 const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXmlAfterUpdate, restartFormJs, destroyFormJs, getFormId, formEditor,
-	formHistoryListComp, activeVersion, changeActiveVersion, isStoredVersion, scheduleAutosave } = useForm(props, emit, canvas, propertyPanel)
+	formHistoryListComp, activeVersion, changeActiveVersion, isStoredVersion, scheduleAutosave, settleAutosave } = useForm(props, emit, canvas, propertyPanel)
 
 // Restoring loads the snapshot into the editor and becomes the newest version once it is
 // saved, so saving waits for an edit, as it does after loading a diagram version.
 // The newest snapshot is what is already stored, so opening it changes nothing. The history is
-// asked before the import, so no edit can land between the import and resetting canSave
+// asked before the import, so no edit can land between the import and resetting canSave.
+const mayOpenVersion = useVersionLoadGuard({ settle: settleAutosave, schedule: scheduleAutosave }, () => props.tabElement.canSave)
 provide('loadVersionHook', async (schema, version) => {
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
+	if (!stillCurrent()) return
 	await importJson(schema)
 	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)
 	emit('toggleEnableSave', false, props.tabElementIndex)
