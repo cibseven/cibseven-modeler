@@ -919,9 +919,16 @@ describe('CibsevenModeler', () => {
 
         it('stops following when the modeler reports an id typed by hand', async () => {
             const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
-            wrapper.vm.$.setupState.stopIdFollowingName(tabManagerState.tabNavList.value.indexOf(tab))
+            wrapper.vm.$.setupState.setIdFollowsName(false, tabManagerState.tabNavList.value.indexOf(tab))
             expect(tab.idFollowsName).toBe(false)
-            expect(() => wrapper.vm.$.setupState.stopIdFollowingName(99)).not.toThrow()
+            expect(() => wrapper.vm.$.setupState.setIdFollowsName(false, 99)).not.toThrow()
+        })
+
+        it('follows again when the modeler reports an emptied id field', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+            wrapper.vm.$.setupState.setIdFollowsName(true, tabManagerState.tabNavList.value.indexOf(tab))
+            expect(tab.idFollowsName).toBe(true)
         })
     })
 

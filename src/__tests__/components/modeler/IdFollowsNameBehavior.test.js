@@ -28,24 +28,33 @@ const rootOf = ($type, id, assignedIds = {}) => ({
  * The behavior on a real event bus, with the root element and the other elements of the diagram,
  * and a function that runs an element.updateProperties command's preExecute as the command stack does.
  */
-const setup = ({ root = rootOf('bpmn:Process', 'Process_abc'), others = {}, follows = () => true, onIdTypedByHand = vi.fn() } = {}) => {
+const setup = ({ root = rootOf('bpmn:Process', 'Process_abc'), others = {}, follows = () => true, onIdTypedByHand = vi.fn(), onIdEmptied = vi.fn(), selected = [] } = {}) => {
     const eventBus = new EventBus()
     const canvas = { getRootElement: () => root }
     const elementRegistry = { get: id => (id === root.id ? root : others[id]) }
-    new IdFollowsNameBehavior(eventBus, canvas, elementRegistry, { follows, onIdTypedByHand })
+    const selection = { get: () => selected }
+    // The element the properties panel renders into, with an id field as @bpmn-io/properties-panel draws it
+    const panel = document.createElement('div')
+    panel.innerHTML = '<input name="id" id="bio-properties-panel-id"><input name="name" id="bio-properties-panel-name">'
+    new IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selection, { follows, onIdTypedByHand, onIdEmptied }, { parent: panel })
     const update = (properties, element = root) => {
         const context = { element, properties: { ...properties } }
         eventBus.fire('commandStack.element.updateProperties.preExecute', { context })
         return context.properties
     }
-    return { update, onIdTypedByHand, root }
+    const typeInto = (fieldName, value) => {
+        const field = panel.querySelector(`[name="${fieldName}"]`)
+        field.value = value
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return { update, typeInto, onIdTypedByHand, onIdEmptied, root, eventBus }
 }
 
 describe('IdFollowsNameBehavior', () => {
     it('is a diagram-js module that starts with the modeler', () => {
         expect(IdFollowsNameModule.__init__).toEqual(['idFollowsNameBehavior'])
         expect(IdFollowsNameModule.idFollowsNameBehavior).toEqual(['type', IdFollowsNameBehavior])
-        expect(IdFollowsNameBehavior.$inject).toEqual(['eventBus', 'canvas', 'elementRegistry', 'config.idFollowsName'])
+        expect(IdFollowsNameBehavior.$inject).toEqual(['eventBus', 'canvas', 'elementRegistry', 'selection', 'config.idFollowsName', 'config.propertiesPanel'])
     })
 
     // In the same command, so one undo restores name and id together
@@ -126,10 +135,56 @@ describe('IdFollowsNameBehavior', () => {
         expect(update({ name: 'Message 1' })).toEqual({ name: 'Message 1' })
     })
 
+    // The panel never writes an empty id to the diagram, so the field itself is watched
+    describe('an emptied id field', () => {
+        it('hands the id back to the name', () => {
+            const { typeInto, onIdEmptied } = setup()
+            typeInto('id', '')
+            expect(onIdEmptied).toHaveBeenCalledOnce()
+        })
+
+        it('counts an id field holding only spaces as empty', () => {
+            const { typeInto, onIdEmptied } = setup()
+            typeInto('id', '   ')
+            expect(onIdEmptied).toHaveBeenCalledOnce()
+        })
+
+        it('ignores an id field that still holds an id', () => {
+            const { typeInto, onIdEmptied } = setup()
+            typeInto('id', 'my_own')
+            expect(onIdEmptied).not.toHaveBeenCalled()
+        })
+
+        it('ignores other fields', () => {
+            const { typeInto, onIdEmptied } = setup()
+            typeInto('name', '')
+            expect(onIdEmptied).not.toHaveBeenCalled()
+        })
+
+        it('ignores the id field of a selected element', () => {
+            const { typeInto, onIdEmptied } = setup({ selected: [rootOf('bpmn:Task', 'Task_1')] })
+            typeInto('id', '')
+            expect(onIdEmptied).not.toHaveBeenCalled()
+        })
+
+        it('ignores the id of a collaboration', () => {
+            const { typeInto, onIdEmptied } = setup({ root: rootOf('bpmn:Collaboration', 'Collaboration_1') })
+            typeInto('id', '')
+            expect(onIdEmptied).not.toHaveBeenCalled()
+        })
+
+        it('stops watching the panel when the modeler is destroyed', () => {
+            const { typeInto, onIdEmptied, eventBus } = setup()
+            eventBus.fire('diagram.destroy')
+            typeInto('id', '')
+            expect(onIdEmptied).not.toHaveBeenCalled()
+        })
+    })
+
     it('does nothing without a config', () => {
         const eventBus = new EventBus()
         const root = rootOf('bpmn:Process', 'Process_abc')
-        new IdFollowsNameBehavior(eventBus, { getRootElement: () => root }, { get: () => null }, undefined)
+        new IdFollowsNameBehavior(eventBus, { getRootElement: () => root }, { get: () => null }, { get: () => [] }, undefined, undefined)
         const context = { element: root, properties: { name: 'Invoice' } }
         eventBus.fire('commandStack.element.updateProperties.preExecute', { context })
         expect(context.properties).toEqual({ name: 'Invoice' })
@@ -171,12 +226,36 @@ describe('idFollowsNameConfig', () => {
     it('tells the parent once an id is typed by hand on a following tab', () => {
         const { config, emit } = configFor(tab())
         config.onIdTypedByHand()
-        expect(emit).toHaveBeenCalledWith('stop-id-following-name', 2)
+        expect(emit).toHaveBeenCalledWith('set-id-follows-name', false, 2)
     })
 
     it('stays quiet when the tab no longer follows', () => {
         const { config, emit } = configFor(tab({ idFollowsName: false }))
         config.onIdTypedByHand()
+        expect(emit).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['an id typed by hand', tab({ idFollowsName: false })],
+        ['an unsaved tab opened from a file', tab({ idFollowsName: undefined })],
+    ])('follows again once the id field is emptied after %s', (_, tabElement) => {
+        const { config, emit } = configFor(tabElement)
+        config.onIdEmptied()
+        expect(emit).toHaveBeenCalledWith('set-id-follows-name', true, 2)
+    })
+
+    it('stays quiet about an emptied id field while the tab already follows', () => {
+        const { config, emit } = configFor(tab())
+        config.onIdEmptied()
+        expect(emit).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['a saved diagram', tab({ isSaved: true, idFollowsName: false }), false],
+        ['a viewer who cannot edit', tab({ idFollowsName: false }), true],
+    ])('never turns following on for %s', (_, tabElement, readOnly) => {
+        const { config, emit } = configFor(tabElement, readOnly)
+        config.onIdEmptied()
         expect(emit).not.toHaveBeenCalled()
     })
 })

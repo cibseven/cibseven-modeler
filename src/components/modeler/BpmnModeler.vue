@@ -255,7 +255,7 @@ const emit = defineEmits([
 	'toggleVersionNotSaved',
 	'updateDownloadLink',
 	'showConsoleNotification',
-	'stop-id-following-name',
+	'set-id-follows-name',
 ])
 
 const props = defineProps({

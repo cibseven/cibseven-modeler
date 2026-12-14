@@ -19,10 +19,12 @@
 // new-diagram dialog (CIB7-3115). The id is the process key (BPMN) or the definitions id (DMN):
 // changing it on a saved diagram would cut it off from its versions, deployments and callers, so
 // the host decides through config.idFollowsName.follows() whether the diagram is still new. An id
-// typed by hand in the panel is kept, and the host is told through onIdTypedByHand().
+// typed by hand in the panel is kept, and the host is told through onIdTypedByHand(). Emptying the
+// id field hands the id back to the name, as in the dialog, through onIdEmptied(); the panel never
+// writes an empty id to the diagram, so this is read from its field.
 //
-// The derived id is added to the name change itself, so one undo restores both. Listens on the
-// event bus only, so the same module serves bpmn-js and the DRD editor of dmn-js.
+// The derived id is added to the name change itself, so one undo restores both. Uses only diagram-js
+// services and the panel's field, so the same module serves bpmn-js and the DRD editor of dmn-js.
 
 import { xmlIdFromName } from '../../../utils.js'
 
@@ -42,9 +44,21 @@ const _isFree = (id, element, elementRegistry) => {
 	return !assigned || assigned === businessObject
 }
 
-export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, config) {
+export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selection, config, propertiesPanelConfig) {
 	const follows = config?.follows ?? (() => false)
 	const onIdTypedByHand = config?.onIdTypedByHand ?? (() => {})
+	const onIdEmptied = config?.onIdEmptied ?? (() => {})
+
+	// The panel shows the root, and with it the key's id field, while nothing is selected
+	const panel = propertiesPanelConfig?.parent
+	if (typeof panel?.addEventListener === 'function') {
+		const onPanelInput = ({ target }) => {
+			if (target?.name !== 'id' || target.value?.trim() !== '' || selection.get().length) return
+			if (_isKeyElement(canvas.getRootElement(), canvas)) onIdEmptied()
+		}
+		panel.addEventListener('input', onPanelInput)
+		eventBus.on('diagram.destroy', () => { panel.removeEventListener('input', onPanelInput) })
+	}
 
 	eventBus.on('commandStack.element.updateProperties.preExecute', ({ context }) => {
 		const { element, properties } = context
@@ -63,19 +77,26 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, config)
 	})
 }
 
-IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'config.idFollowsName']
+IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selection', 'config.idFollowsName', 'config.propertiesPanel']
 
 /**
  * The config a modeler component passes for its tab: the id follows while the tab is a new, unsaved
- * diagram the user can edit and whose id came from the name or was generated (tabElement.idFollowsName),
- * and an id typed by hand ends it through the component's "stop-id-following-name" event.
+ * diagram the user can edit and whose id came from the name or was generated (tabElement.idFollowsName).
+ * The component's "set-id-follows-name" event (follows, tabElementIndex) turns it off for an id typed
+ * by hand and on again for an emptied id field.
  */
-export const idFollowsNameConfig = (props, emit) => ({
-	follows: () => !props.readOnly && !props.tabElement?.isSaved && props.tabElement?.idFollowsName === true,
-	onIdTypedByHand: () => {
-		if (props.tabElement?.idFollowsName) emit('stop-id-following-name', props.tabElementIndex)
-	},
-})
+export const idFollowsNameConfig = (props, emit) => {
+	const isNewAndEditable = () => !props.readOnly && !props.tabElement?.isSaved
+	return {
+		follows: () => isNewAndEditable() && props.tabElement?.idFollowsName === true,
+		onIdTypedByHand: () => {
+			if (props.tabElement?.idFollowsName) emit('set-id-follows-name', false, props.tabElementIndex)
+		},
+		onIdEmptied: () => {
+			if (isNewAndEditable() && !props.tabElement?.idFollowsName) emit('set-id-follows-name', true, props.tabElementIndex)
+		},
+	}
+}
 
 export default {
 	__init__: ['idFollowsNameBehavior'],

@@ -208,7 +208,7 @@ const emit = defineEmits([
 	'setTypeOfDiagramForModeler',
 	'toggleConsole',
 	'show-console-notification',
-	'stop-id-following-name',
+	'set-id-follows-name',
 ])
 
 const {

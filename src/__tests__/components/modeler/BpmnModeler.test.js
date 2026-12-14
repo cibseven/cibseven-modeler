@@ -357,7 +357,7 @@ describe('BpmnModeler', () => {
       expect(options.additionalModules).toContain(IdFollowsNameModule)
       expect(options.idFollowsName.follows()).toBe(true)
       options.idFollowsName.onIdTypedByHand()
-      expect(wrapper.emitted('stop-id-following-name')).toEqual([[0]])
+      expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
     })
 
     // bpmn.io waits 600 ms by default before a typed field reaches the diagram

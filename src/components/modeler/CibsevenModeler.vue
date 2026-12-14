@@ -67,7 +67,7 @@
 				@updateIsButtonDisabled="updateIsButtonDisabled" @updateDownloadLink="_updateDownloadLink"
 				@resizeTabNav="resizeTabNav"
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList" @isValidated="isValidated"
-				@updateTabName="updateTabName" @stop-id-following-name="stopIdFollowingName"
+				@updateTabName="updateTabName" @set-id-follows-name="setIdFollowsName"
 				@setTypeOfDiagramForModeler="setTypeOfDiagramForModeler" @toggleIsSaved="toggleIsSaved"
 				@toggleVersionNotSaved="toggleVersionNotSaved" @toggleOutdatedTemplateBtn="toggleOutdatedTemplateBtn"
 				@show-console-notification="showConsoleNotification">
@@ -98,7 +98,7 @@
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList"
 				@showToastMessage="showToastMessage" @setTypeOfDiagramForModeler="setTypeOfDiagramForModeler"
 				@toggleIsSaved="toggleIsSaved" @resizeTabNav="resizeTabNav" @toggleConsole="toggleConsole"
-				@show-console-notification="showConsoleNotification" @stop-id-following-name="stopIdFollowingName"
+				@show-console-notification="showConsoleNotification" @set-id-follows-name="setIdFollowsName"
 				:isModelerVisible="tabNavList[index].isModelerVisible"
 				:consoleErrors="consoleErrorsList[index]"
 				:activePropertiesTab="props.activePropertiesTab"
@@ -389,8 +389,9 @@ watch(() => store.getters['modeler/elementTemplates/allElementTemplateContents']
 // came from the name in the dialog, not when it was typed by hand there (CIB7-3115)
 const _idFollowsName = (nameUpdated, idUpdated) => !idUpdated || idUpdated.trim() === xmlIdFromName(nameUpdated)
 
-const stopIdFollowingName = tabElementIndex => {
-	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = false
+// Off when the id is typed by hand in the panel, on again when its field is emptied
+const setIdFollowsName = (follows, tabElementIndex) => {
+	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = follows
 }
 
 // Asks for name and id first unless the user opted out; done() releases the start page button
