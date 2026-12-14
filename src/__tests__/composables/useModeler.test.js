@@ -215,6 +215,17 @@ describe('useModeler', () => {
       await saveProcess(modeler, 'bpmn-c7', null, null)
       expect(modeler.saveXML).toHaveBeenCalled()
     })
+
+    // Tells an edit made during the save
+    it('lets the save read what the modeler holds after the request', async () => {
+      const { saveProcess } = withSetup()
+      const modeler = createMockModeler()
+      await saveProcess(modeler, 'bpmn-c7', null, null)
+      modeler.saveXML.mockResolvedValueOnce({ xml: '<bpmn:definitions id="edited"/>' })
+
+      await expect(sharedSave.mock.calls.at(-1)[0].currentContent()).resolves.toBe('<bpmn:definitions id="edited"/>')
+      expect(modeler.saveXML).toHaveBeenLastCalledWith({ format: true })
+    })
   })
 
   describe('saveDecisionTable', () => {
@@ -223,6 +234,15 @@ describe('useModeler', () => {
       const modeler = createMockModeler()
       await saveDecisionTable(modeler, 'dmn')
       expect(modeler.saveXML).toHaveBeenCalled()
+    })
+
+    it('lets the save read what the modeler holds after the request', async () => {
+      const { saveDecisionTable } = withSetup()
+      const modeler = createMockModeler()
+      await saveDecisionTable(modeler, 'dmn')
+      modeler.saveXML.mockResolvedValueOnce({ xml: '<definitions id="edited"/>' })
+
+      await expect(sharedSave.mock.calls.at(-1)[0].currentContent()).resolves.toBe('<definitions id="edited"/>')
     })
   })
 

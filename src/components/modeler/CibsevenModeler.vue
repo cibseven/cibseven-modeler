@@ -478,18 +478,20 @@ const closeRemovedProcessesOpenInTab = deletedId => {
 	_closeSelectedTab(deletedTabElement)
 }
 
-//its called when a process is saved to update the store
+// Called after a save to update the store. The save clears canSave itself, only when nothing was
+// edited meanwhile, and then passes the stored content; null leaves the editor content and its
+// validation as they are. The content is taken before the request below, so an edit made
+// meanwhile is not replaced
 const updateStoredLocalStorageTabNavList = async ({ processId, processName, processKey, type }, tabElementIndex, xml) => {
+	if (xml !== null) editorXML.value[tabElementIndex] = xml
 	await getStoredDiagrams()
 	tabNavList.value[tabElementIndex].id = processId
 	tabNavList.value[tabElementIndex].name = processName
 	tabNavList.value[tabElementIndex].key = processKey
 	tabNavList.value[tabElementIndex].type = type
 	tabNavList.value[tabElementIndex].navId = processName
-	tabNavList.value[tabElementIndex].canSave = false
-	editorXML.value[tabElementIndex] = xml
 	_saveTabNavSavedLocalStorage() //saves only the diagrams saved
-	isValidated({ validation: true, text: '' }, tabElementIndex)
+	if (xml !== null) isValidated({ validation: true, text: '' }, tabElementIndex)
 	switchTabFromTabNav(tabElementIndex)
 }
 

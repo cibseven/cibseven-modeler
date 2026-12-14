@@ -63,6 +63,24 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
     return { toastText: 'toastSomethingWentWrong' }
   }
 
+  // An edit made while the request ran is not in what was stored, so the tab stays marked as
+  // unsaved. Content that cannot be read counts as edited: nothing is marked saved that may not be
+  const _editedSince = async (xml, currentContent) => {
+    if (!currentContent) return false
+    try {
+      return (await currentContent()) !== xml
+    } catch {
+      return true
+    }
+  }
+
+  // The tab shows what is stored, unless it changed meanwhile: then its marks stay as the edit set them
+  const _markStored = edited => {
+    if (edited) return
+    emit('toggleEnableSave', false, props.tabElementIndex)
+    emit('toggleVersionNotSaved', false, props.tabElementIndex)
+  }
+
   const _createSessionSafely = async (response, blob, sessionResponse, isAutosave = false) => {
     if (createSessionHook && sessionResponse?.message === 'NO_SESSION') {
       try {
@@ -93,6 +111,8 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
    * @param {object}   opts.sessionResponse    - Response from checkSessionHook (may be null)
    * @param {function} [opts.afterSave]        - Optional async (response) => void, called after success
    * @param {function} [opts.functionToExecute]- Optional (xml) => void, called at the end on success
+   * @param {function} [opts.currentContent]   - Optional () => string | Promise<string>, the content now in the
+   *                                             editor, serialized as `xml`; tells an edit made during the save
    * @returns {Promise<boolean>} true on success, false on validation error or exception
    */
   const save = async ({
@@ -110,6 +130,7 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
     afterSave = null,
     functionToExecute = null,
     isAutosave = false,
+    currentContent = null,
   }) => {
     // The backend refuses it too; a model the user may only look at is not even sent
     if (props.readOnly) return false
@@ -137,15 +158,15 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
           _reportFailure(isAutosave)
           return false
         }
-        emit('updateStoredLocalStorageTabNavList', toTabPayload(response), props.tabElementIndex, xml)
+        const edited = await _editedSince(xml, currentContent)
+        emit('updateStoredLocalStorageTabNavList', toTabPayload(response), props.tabElementIndex, edited ? null : xml)
         if (!isAutosave) emit('showToastMessage', { isSuccess: true, toastText: 'toastUpdateSuccessful', bodyTextAlt: '' })
-        emit('toggleEnableSave', false, props.tabElementIndex)
-        emit('toggleVersionNotSaved', false, props.tabElementIndex)
+        _markStored(edited)
         if (afterSave) await afterSave(response)
         await _createSessionSafely(response, blob, sessionResponse, isAutosave)
         // Report autosave status (saved); a manual save clears any stale "skipped" state.
         if (autosaveHook) autosaveHook(props.tabElement, isAutosave ? { state: 'saved', at: Date.now() } : null)
-        if (functionToExecute) functionToExecute(xml)
+        if (functionToExecute && !edited) functionToExecute(xml)
         return true
       } catch (error) {
         _reportFailure(isAutosave, error)
@@ -159,14 +180,14 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
           emit('showToastMessage', { isSuccess: false, toastText: 'toastSomethingWentWrong' })
           return false
         }
-        emit('updateStoredLocalStorageTabNavList', toTabPayload(response), props.tabElementIndex, xml)
+        const edited = await _editedSince(xml, currentContent)
+        emit('updateStoredLocalStorageTabNavList', toTabPayload(response), props.tabElementIndex, edited ? null : xml)
         emit('showToastMessage', { isSuccess: true, toastText: 'toastSaveSuccessful' })
-        emit('toggleEnableSave', false, props.tabElementIndex)
         emit('toggleIsSaved', true, props.tabElementIndex)
-        emit('toggleVersionNotSaved', false, props.tabElementIndex)
+        _markStored(edited)
         if (afterSave) await afterSave(response)
         await _createSessionSafely(response, blob, sessionResponse)
-        if (functionToExecute) functionToExecute(xml)
+        if (functionToExecute && !edited) functionToExecute(xml)
         return true
       } catch (error) {
         emit('showToastMessage', { isSuccess: false, ..._failureToast(error) })

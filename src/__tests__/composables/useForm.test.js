@@ -269,6 +269,30 @@ describe('useForm', () => {
   })
 
   describe('save', () => {
+    // An edit during the session check is not stored, so the save compares the editor with what it sent
+    it('stores the schema it started with and reads the one in the editor after the request', async () => {
+      let release
+      const checkFormSessionHook = vi.fn(() => new Promise(resolve => { release = resolve }))
+      const { initializeFormEditor, save, emitted } = withSetup(
+        { tabElement: { id: 'tab1', key: 'form1', sessionId: null, type: 'form', isSaved: true } },
+        { checkFormSessionHook })
+      await initializeFormEditor()
+      const changed = mockFormEditor.instance.on.mock.calls.findLast(([event]) => event === 'changed')[1]
+
+      const saving = save()
+      mockFormEditor.instance.getSchema.mockReturnValueOnce({ id: 'form1', name: 'Edited' })
+      changed()
+      release({ forceSave: true, sessionResponse: null })
+      await saving
+
+      const opts = saveMock.mock.calls.at(-1)[0]
+      expect(JSON.parse(opts.xml).name).toBe('Test')
+      expect(opts.blob.name).toBe('Test')
+      expect(JSON.parse(opts.currentContent()).name).toBe('Edited')
+      // The JSON editor keeps the edit
+      expect(JSON.parse(emitted.filter(e => e.event === 'updateEditorXML').at(-1).args[0]).name).toBe('Edited')
+    })
+
     it('emits toast when form id is missing', async () => {
       mockFormEditor.instance.getSchema.mockReturnValue({ id: '' })
       const { save, emitted } = withSetup()

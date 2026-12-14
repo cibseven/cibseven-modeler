@@ -834,6 +834,46 @@ describe('CibsevenModeler', () => {
     })
   })
 
+  // The save clears canSave itself, only when nothing was edited while it ran
+  describe('after a save', () => {
+    const mountSaved = async () => {
+      tabManagerState.tabNavList.value = [{ id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', canSave: true, isSaved: true }]
+      tabManagerState.tabNavListXml.value = ['<bpmn/>']
+      tabManagerState.editorXML.value = ['<bpmn edited/>']
+      const wrapper = mountCibsevenModeler()
+      await flushPromises()
+      wrapper.vm.activeTab = 0
+      await flushPromises()
+      root = wrapper
+      return wrapper.findComponent({ name: 'BpmnModeler' })
+    }
+    let root = null
+    const validation = () => root.vm.isXmlValidated.k1
+    const payload = { processId: 'p1', processName: 'BPMN', processKey: 'k1', type: 'bpmn-c7' }
+
+    it('keeps the edit mark, the editor content and its validation after an edit made meanwhile', async () => {
+      const modeler = await mountSaved()
+      modeler.vm.$emit('isValidated', { validation: false, text: 'broken' }, 0)
+      modeler.vm.$emit('updateStoredLocalStorageTabNavList', payload, 0, null)
+      await flushPromises()
+
+      expect(tabManagerState.tabNavList.value[0].canSave).toBe(true)
+      expect(tabManagerState.editorXML.value[0]).toBe('<bpmn edited/>')
+      expect(validation()).toEqual({ validation: false, text: 'broken' })
+    })
+
+    // Taken before the diagram list reloads, so an edit made during that request stays
+    it('takes the stored content into the editor at once and marks it valid', async () => {
+      const modeler = await mountSaved()
+      modeler.vm.$emit('isValidated', { validation: false, text: 'broken' }, 0)
+      modeler.vm.$emit('updateStoredLocalStorageTabNavList', payload, 0, '<bpmn stored/>')
+
+      expect(tabManagerState.editorXML.value[0]).toBe('<bpmn stored/>')
+      await flushPromises()
+      expect(validation()).toEqual({ validation: true, text: '' })
+    })
+  })
+
   describe('opening a version over unsaved edits', () => {
     const mountWithTab = async () => {
       tabManagerState.tabNavList.value = [{ id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', canSave: true }]
