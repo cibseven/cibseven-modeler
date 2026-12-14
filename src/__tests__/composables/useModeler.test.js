@@ -226,6 +226,36 @@ describe('useModeler', () => {
       await expect(sharedSave.mock.calls.at(-1)[0].currentContent()).resolves.toBe('<bpmn:definitions id="edited"/>')
       expect(modeler.saveXML).toHaveBeenLastCalledWith({ format: true })
     })
+
+    // An edit in the XML editor reaches the modeler through an import the editor does not wait for
+    it('reads the modeler only once an import still running has finished', async () => {
+      const { saveProcess, validate } = withSetup()
+      const modeler = createMockModeler()
+      await saveProcess(modeler, 'bpmn-c7', null, null)
+      let finish
+      modeler.importXML.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      const importing = validate(modeler, '<bpmn:definitions id="edited"/>')
+      modeler.saveXML.mockClear()
+
+      const read = sharedSave.mock.calls.at(-1)[0].currentContent()
+      await flushPromises()
+      expect(modeler.saveXML).not.toHaveBeenCalled()
+
+      modeler.saveXML.mockResolvedValueOnce({ xml: '<bpmn:definitions id="edited"/>' })
+      finish()
+      await expect(read).resolves.toBe('<bpmn:definitions id="edited"/>')
+      await importing
+    })
+
+    it('still reads the modeler after an import that failed', async () => {
+      const { saveProcess, validate } = withSetup()
+      const modeler = createMockModeler()
+      await saveProcess(modeler, 'bpmn-c7', null, null)
+      modeler.importXML.mockRejectedValueOnce(new Error('Invalid XML'))
+      await validate(modeler, '<bad/>')
+
+      await expect(sharedSave.mock.calls.at(-1)[0].currentContent()).resolves.toBe('<bpmn:definitions/>')
+    })
   })
 
   describe('saveDecisionTable', () => {

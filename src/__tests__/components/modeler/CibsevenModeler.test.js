@@ -837,7 +837,7 @@ describe('CibsevenModeler', () => {
   // The save clears canSave itself, only when nothing was edited while it ran
   describe('after a save', () => {
     const mountSaved = async () => {
-      tabManagerState.tabNavList.value = [{ id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', canSave: true, isSaved: true }]
+      tabManagerState.tabNavList.value = [{ id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', canSave: true, isSaved: true, isModelerVisible: true }]
       tabManagerState.tabNavListXml.value = ['<bpmn/>']
       tabManagerState.editorXML.value = ['<bpmn edited/>']
       const wrapper = mountCibsevenModeler()
@@ -871,6 +871,40 @@ describe('CibsevenModeler', () => {
       expect(tabManagerState.editorXML.value[0]).toBe('<bpmn stored/>')
       await flushPromises()
       expect(validation()).toEqual({ validation: true, text: '' })
+    })
+
+    it('keeps an invalid edit made while the diagram list reloads', async () => {
+      const modeler = await mountSaved()
+      modeler.vm.$emit('updateStoredLocalStorageTabNavList', payload, 0, '<bpmn stored/>')
+      modeler.vm.$emit('isValidated', { validation: false, text: 'broken' }, 0)
+      await flushPromises()
+
+      expect(validation()).toEqual({ validation: false, text: 'broken' })
+    })
+
+    // A first save, or a changed process id, gives the tab a new key
+    it.each([
+      ['an edit made meanwhile', null],
+      ['nothing edited', '<bpmn stored/>'],
+    ])('hands the validation to the new key after %s', async (_, xml) => {
+      const modeler = await mountSaved()
+      modeler.vm.$emit('isValidated', { validation: true, text: '' }, 0)
+      modeler.vm.$emit('updateStoredLocalStorageTabNavList', { ...payload, processKey: 'k2' }, 0, xml)
+      await flushPromises()
+
+      expect(tabManagerState.tabNavList.value[0].key).toBe('k2')
+      expect(root.vm.isXmlValidated.k2).toEqual({ validation: true, text: '' })
+      tabManagerState.tabNavList.value[0].canSave = false
+      root.findComponent({ name: 'MonacoEditor' }).vm.$emit('updateFromEditor', '<bpmn again/>', 0)
+      expect(tabManagerState.tabNavList.value[0].canSave).toBe(true)
+    })
+
+    it('ignores an edit in the XML editor while the tab key has no validation yet', async () => {
+      await mountSaved()
+      tabManagerState.tabNavList.value[0].canSave = false
+      root.findComponent({ name: 'MonacoEditor' }).vm.$emit('updateFromEditor', '<bpmn again/>', 0)
+
+      expect(tabManagerState.tabNavList.value[0].canSave).toBe(false)
     })
   })
 

@@ -93,8 +93,14 @@ export default function useModeler(propsRef, emitRef, monacoEditorConsole, conso
     return _save(storedProcessSelectedId, newProcessName, storedProcessSelectedProcesskey, newProcessKey, xml, blob, typeOfDiagram, null, savedSessionResponse, isAutosave, _exportOf(modeler))
   }
 
-  // What the modeler holds now, exported as the save exports it
-  const _exportOf = modeler => async () => (await modeler.saveXML({ format: true })).xml
+  let pendingImport = null
+
+  // What the modeler holds now, exported as the save exports it. An import still running
+  // (an edit in the XML editor) is waited for, so the export holds that edit
+  const _exportOf = modeler => async () => {
+    await pendingImport
+    return (await modeler.saveXML({ format: true })).xml
+  }
 
   const _save = (storedProcessSelectedId, newProcessName, storedProcessSelectedProcesskey, newProcessKey, xml, blob, typeOfDiagram, functionToExecute, sessionResponse, isAutosave = false, currentContent = null) => {
     return _sharedSave({
@@ -152,8 +158,10 @@ export default function useModeler(propsRef, emitRef, monacoEditorConsole, conso
   const isStoredVersion = version => isStoredIn(getProcessHistoryList, version)
 
   const validate = async (modeler, xml) => {
+    const done = (async () => modeler.importXML(xml))()
+    pendingImport = done.catch(() => {})
     try {
-      await modeler.importXML(xml)
+      await done
       emit('isValidated', { validation: true, text: '' }, props.tabElementIndex)
       emit('updateEditorXML', xml, props.tabElementIndex)
       processInformation.value = getProcessInformation(modeler)
