@@ -57,7 +57,7 @@ const deferred = () => {
 describe('useVersionLoadGuard', () => {
     it('lets the version open without asking when the tab has no edits', async () => {
         const { open, dialog, autosave } = mountGuard()
-        await expect(open()).resolves.toBe(true)
+        await expect(open()).resolves.toBeTypeOf('function')
         expect(autosave.settle).toHaveBeenCalledOnce()
         expect(dialog.showDiscardModal.value).toBe(false)
     })
@@ -68,7 +68,7 @@ describe('useVersionLoadGuard', () => {
         await flushPromises()
         expect(dialog.showDiscardModal.value).toBe(true)
         dialog.acceptDiscard()
-        await expect(answer).resolves.toBe(true)
+        await expect(answer).resolves.toBeTypeOf('function')
         expect(autosave.schedule).not.toHaveBeenCalled()
     })
 
@@ -77,7 +77,7 @@ describe('useVersionLoadGuard', () => {
         const answer = open()
         await flushPromises()
         dialog.cancelDiscard()
-        await expect(answer).resolves.toBe(false)
+        await expect(answer).resolves.toBeNull()
         expect(autosave.schedule).not.toHaveBeenCalled()
     })
 
@@ -88,7 +88,7 @@ describe('useVersionLoadGuard', () => {
         await flushPromises()
         expect(dialog.showDiscardModal.value).toBe(true)
         dialog.cancelDiscard()
-        await expect(answer).resolves.toBe(false)
+        await expect(answer).resolves.toBeNull()
         expect(autosave.schedule).toHaveBeenCalledOnce()
     })
 
@@ -97,13 +97,13 @@ describe('useVersionLoadGuard', () => {
         const answer = open()
         await flushPromises()
         dialog.acceptDiscard()
-        await expect(answer).resolves.toBe(true)
+        await expect(answer).resolves.toBeTypeOf('function')
         expect(autosave.schedule).not.toHaveBeenCalled()
     })
 
     it('lets the version open over edits when there is no dialog to ask with', async () => {
         const { open } = mountGuard({ withDialog: false, hasEdits: true })
-        await expect(open()).resolves.toBe(true)
+        await expect(open()).resolves.toBeTypeOf('function')
     })
 
     it('a replaced request does nothing, and the newer one schedules the held-back autosave on cancel', async () => {
@@ -112,11 +112,11 @@ describe('useVersionLoadGuard', () => {
         const first = open()
         await flushPromises()
         const second = open()
-        await expect(first).resolves.toBe(false)
+        await expect(first).resolves.toBeNull()
         expect(autosave.schedule).not.toHaveBeenCalled()
         expect(dialog.showDiscardModal.value).toBe(true)
         dialog.cancelDiscard()
-        await expect(second).resolves.toBe(false)
+        await expect(second).resolves.toBeNull()
         expect(autosave.schedule).toHaveBeenCalledOnce()
     })
 
@@ -126,12 +126,25 @@ describe('useVersionLoadGuard', () => {
         const first = open()
         const second = open()
         running.resolve(false)
-        await expect(first).resolves.toBe(false)
+        await expect(first).resolves.toBeNull()
         await flushPromises()
         expect(dialog.showDiscardModal.value).toBe(true)
         dialog.acceptDiscard()
-        await expect(second).resolves.toBe(true)
+        await expect(second).resolves.toBeTypeOf('function')
         expect(confirm).toHaveBeenCalledOnce()
+    })
+
+    // The caller still waits for the history and the import after the check
+    it('answers whether the pick is still the newest of a mounted tab', async () => {
+        const { open, show } = mountGuard()
+        const first = await open()
+        expect(first()).toBe(true)
+        const second = await open()
+        expect(first()).toBe(false)
+        expect(second()).toBe(true)
+        show.value = false
+        await flushPromises()
+        expect(second()).toBe(false)
     })
 
     it('closes its question when the tab closes while asking, and opens nothing', async () => {
@@ -141,7 +154,7 @@ describe('useVersionLoadGuard', () => {
         show.value = false
         await flushPromises()
         expect(cancelDiscardChanges).toHaveBeenCalledOnce()
-        await expect(answer).resolves.toBe(false)
+        await expect(answer).resolves.toBeNull()
         expect(autosave.schedule).not.toHaveBeenCalled()
     })
 
@@ -152,7 +165,7 @@ describe('useVersionLoadGuard', () => {
         show.value = false
         await flushPromises()
         running.resolve(false)
-        await expect(answer).resolves.toBe(false)
+        await expect(answer).resolves.toBeNull()
         expect(confirm).not.toHaveBeenCalled()
         expect(cancelDiscardChanges).not.toHaveBeenCalled()
     })

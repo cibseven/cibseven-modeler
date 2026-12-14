@@ -77,12 +77,22 @@ const idSaved = ref(null)
 
 let modalBootstrap = null
 let _closedByButton = false
+// Bootstrap ignores hide() while the dialog fades in, so a close asked for then waits for it
+let _opening = false
+let _hideWhenShown = false
 
 onMounted(() => {
     modalBootstrap = new bootstrap.Modal(modalAcceptCancelMessage.value)
     modalAcceptCancelMessage.value.addEventListener('hidden.bs.modal', () => {
         if (!_closedByButton) emit('modalClosed')
         _closedByButton = false
+    })
+    modalAcceptCancelMessage.value.addEventListener('shown.bs.modal', () => {
+        _opening = false
+        if (_hideWhenShown) {
+            _hideWhenShown = false
+            modalBootstrap.hide()
+        }
     })
 })
 
@@ -129,11 +139,15 @@ const handleAcceptMessage = () => {
 
 const _showModalComp = () => {
     idSaved.value = props.id
+    _opening = true
     modalBootstrap.show()
 }
 
 // Closes the dialog without an answer, as Escape does
-const hide = () => modalBootstrap?.hide()
+const hide = () => {
+    if (_opening) _hideWhenShown = true
+    else modalBootstrap?.hide()
+}
 
 defineExpose({ hide })
 

@@ -53,7 +53,10 @@ export default function useAutosave(saveFn, options) {
 		const delay = options.delayMs ?? DEFAULT_DELAY_MS
 		timer = setTimeout(() => {
 			timer = null
-			const run = runSave().finally(() => { if (running === run) running = null })
+			const run = (async () => {
+				await runSave()
+				if (running === run) running = null
+			})()
 			running = run
 		}, delay)
 	}

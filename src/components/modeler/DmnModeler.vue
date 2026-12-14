@@ -238,10 +238,13 @@ const autosave = useAutosave(() => _saveDiagram(true), autosaveOptions)
 const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
-	if (!(await mayOpenVersion())) return
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
 	const migratedXml = await migrateDiagram(xml)
+	if (!stillCurrent()) return
 	await validate(dmnModeler, migratedXml)
+	if (!stillCurrent()) return
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
@@ -492,7 +495,11 @@ const createObserver = divToObserve => {
 }
 
 
-const _saveDiagram = (isAutosave = false) => saveDecisionTable(dmnModeler, props.tabElement.type, isAutosave)
+const _saveDiagram = (isAutosave = false) => {
+	// A manual save stores the edits the pending autosave was for
+	if (!isAutosave) autosave.cancel()
+	return saveDecisionTable(dmnModeler, props.tabElement.type, isAutosave)
+}
 
 const _saveXmlAfterUpdate = (isBpmn, updatedXml, tabElementIndex) => {
 	saveXmlAfterUpdate(false, updatedXml, tabElementIndex, dmnModeler)

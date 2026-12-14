@@ -30,7 +30,9 @@ import { inject, onBeforeUnmount } from 'vue'
  *
  * @param {{ settle: () => Promise<boolean>, schedule: () => void }} autosave
  * @param {() => boolean} hasEdits - whether the tab has edits (its canSave)
- * @returns {() => Promise<boolean>} resolves whether the version may be opened
+ * @returns {() => Promise<(() => boolean) | null>} resolves to null when the version may not be
+ *   opened, otherwise to a check the caller repeats after each of its own waits: whether this is
+ *   still the newest pick of a mounted tab
  */
 export function useVersionLoadGuard(autosave, hasEdits) {
   const confirmDiscardChanges = inject('confirmDiscardChanges', null)
@@ -60,19 +62,19 @@ export function useVersionLoadGuard(autosave, hasEdits) {
   return async () => {
     const request = ++latest
     if (await autosave.settle()) heldBack = true
-    if (!isCurrent(request)) return false
+    if (!isCurrent(request)) return null
     if ((heldBack || hasEdits()) && confirmDiscardChanges) {
       const discard = await ask(request)
-      if (!isCurrent(request)) return false
+      if (!isCurrent(request)) return null
       if (!discard) {
         if (heldBack) {
           heldBack = false
           autosave.schedule()
         }
-        return false
+        return null
       }
     }
     heldBack = false
-    return true
+    return () => isCurrent(request)
   }
 }

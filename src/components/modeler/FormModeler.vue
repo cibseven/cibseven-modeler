@@ -135,9 +135,12 @@ const { initializeFormEditor, save, importJson, propertiesPanelComponent, saveXm
 // asked before the import, so no edit can land between the import and resetting canSave.
 const mayOpenVersion = useVersionLoadGuard({ settle: settleAutosave, schedule: scheduleAutosave }, () => props.tabElement.canSave)
 provide('loadVersionHook', async (schema, version) => {
-	if (!(await mayOpenVersion())) return
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
+	if (!stillCurrent()) return
 	await importJson(schema)
+	if (!stillCurrent()) return
 	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)
 	emit('toggleEnableSave', false, props.tabElementIndex)
 	changeActiveVersion(version)

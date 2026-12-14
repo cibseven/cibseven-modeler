@@ -247,6 +247,18 @@ describe('ConfirmModal', () => {
             expect(accept).not.toHaveBeenCalled()
             expect(cancel).not.toHaveBeenCalled()
         })
+
+        // Bootstrap ignores hide() during the fade-in, which would leave the dialog open
+        it('closes from outside once the dialog has faded in', async () => {
+            const wrapper = mountConfirmModal({ type: 'discard', showModal: false })
+            const modal = Modal.mock.instances.at(-1)
+            await wrapper.setProps({ showModal: true })
+            expect(modal.show).toHaveBeenCalledOnce()
+            wrapper.vm.hide()
+            expect(modal.hide).not.toHaveBeenCalled()
+            wrapper.find('.modal').element.dispatchEvent(new Event('shown.bs.modal'))
+            expect(modal.hide).toHaveBeenCalledOnce()
+        })
     })
 
     describe('accessibility', () => {

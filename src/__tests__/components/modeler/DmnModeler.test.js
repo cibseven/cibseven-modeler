@@ -97,7 +97,7 @@ vi.mock('diagram-js-minimap', () => ({ default: {} }))
 vi.mock('camunda-dmn-moddle/resources/camunda.json', () => ({ default: {} }))
 
 // The real autosave, with its settle call watched
-const autosaveMocks = vi.hoisted(() => ({ settle: null, schedule: null }))
+const autosaveMocks = vi.hoisted(() => ({ settle: null, schedule: null, cancel: null }))
 vi.mock('../../../composables/useAutosave.js', async importOriginal => {
   const real = await importOriginal()
   return {
@@ -105,6 +105,7 @@ vi.mock('../../../composables/useAutosave.js', async importOriginal => {
       const autosave = real.default(saveFn, options)
       autosaveMocks.settle = vi.spyOn(autosave, 'settle')
       autosaveMocks.schedule = vi.spyOn(autosave, 'schedule')
+      autosaveMocks.cancel = vi.spyOn(autosave, 'cancel')
       return autosave
     },
   }
@@ -410,6 +411,36 @@ describe('DmnModeler', () => {
       await loading
       expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
       expect(modelerMocks.toggleVersionNotSaved).toHaveBeenCalledWith(true, 0)
+    })
+
+    it('opens only the newest pick when an older one is still waiting for the history', async () => {
+      let olderAnswer
+      modelerMocks.isStoredVersion.mockReturnValueOnce(new Promise(resolve => { olderAnswer = resolve }))
+      mountWithVersionButton()
+      await flushPromises()
+
+      const older = loadVersion('<definitions id="v1"/>', 1)
+      await flushPromises()
+      await loadVersion('<definitions id="v2"/>', 2)
+      olderAnswer(false)
+      await older
+
+      expect(modelerMocks.validate).not.toHaveBeenCalledWith(expect.anything(), '<definitions id="v1"/>')
+      expect(modelerMocks.validate).toHaveBeenCalledWith(expect.anything(), '<definitions id="v2"/>')
+      expect(modelerMocks.changeActiveVersion).not.toHaveBeenCalledWith(1)
+      expect(modelerMocks.changeActiveVersion).toHaveBeenLastCalledWith(2)
+    })
+
+    // Else the guard takes the leftover timer for edits and asks over a saved tab
+    it('drops the pending autosave on a manual save, not on an autosave', async () => {
+      const wrapper = mountWithVersionButton()
+      await flushPromises()
+
+      await wrapper.vm._saveDiagram(true)
+      expect(autosaveMocks.cancel).not.toHaveBeenCalled()
+      await wrapper.vm._saveDiagram()
+      expect(autosaveMocks.cancel).toHaveBeenCalledOnce()
+      expect(modelerMocks.saveDecisionTable).toHaveBeenCalledTimes(2)
     })
 
     describe('over unsaved work', () => {

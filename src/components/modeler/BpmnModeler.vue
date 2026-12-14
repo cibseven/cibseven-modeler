@@ -351,9 +351,12 @@ const onFullscreenChange = () => { isFullscreen.value = !!document.fullscreenEle
 const mayOpenVersion = useVersionLoadGuard(autosave, () => props.tabElement.canSave)
 // The history is asked before the import, so no edit can land between the import and resetting canSave
 provide('loadVersionHook', async (xml, version) => {
-	if (!(await mayOpenVersion())) return
+	const stillCurrent = await mayOpenVersion()
+	if (!stillCurrent) return
 	const stored = await isStoredVersion(version)
+	if (!stillCurrent()) return
 	await _openDiagram(xml)
+	if (!stillCurrent()) return
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)
@@ -660,7 +663,11 @@ const _validate = async xml => {
 	validate(bpmnModeler, xml)
 }
 
-const _saveDiagram = async (isAutosave = false) => await saveProcess(bpmnModeler, typeOfDiagram, _setupDiagramFunctions, _updatetemplatesListButton, isAutosave)
+const _saveDiagram = async (isAutosave = false) => {
+	// A manual save stores the edits the pending autosave was for
+	if (!isAutosave) autosave.cancel()
+	return await saveProcess(bpmnModeler, typeOfDiagram, _setupDiagramFunctions, _updatetemplatesListButton, isAutosave)
+}
 
 const _mapScriptLanguage = scriptFormat => {
 	// CIBseven script task languages: Groovy, JavaScript, JRuby (ruby), Jython (python).
