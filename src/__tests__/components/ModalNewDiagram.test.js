@@ -190,6 +190,18 @@ describe('ModalNewDiagram id generated from the name', () => {
         wrapper.unmount()
     })
 
+    it('follows the name again once the id field holds only spaces', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await idInput(wrapper).setValue('my_own_id')
+        await idInput(wrapper).setValue('   ')
+        await nameInput(wrapper).setValue('Invoice approval')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice_approval')
+        wrapper.unmount()
+    })
+
     it('follows the name again when opened anew after an id was typed by hand', async () => {
         const wrapper = mountModal()
         await open(wrapper, vi.fn())

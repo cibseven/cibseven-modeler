@@ -21,3 +21,12 @@
  * id that follows the name of a new diagram (CIB7-3115), shows up while the user is still looking.
  */
 export const PROPERTIES_PANEL_DEBOUNCE_MS = 200
+
+/**
+ * The delay to pass to the panels as their debounceInput: the host's config.modeler.propertiesPanelDebounceMs
+ * when it is a number of milliseconds (or false, to write every keystroke), else the default above.
+ */
+export const propertiesPanelDebounce = config => {
+	const value = config?.modeler?.propertiesPanelDebounceMs
+	return value === false || (Number.isFinite(value) && value >= 0) ? value : PROPERTIES_PANEL_DEBOUNCE_MS
+}

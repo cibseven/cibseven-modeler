@@ -368,6 +368,20 @@ describe('BpmnModeler', () => {
       expect(BpmnJS.mock.calls.at(-1)[0].debounceInput).toBe(200)
     })
 
+    it('takes the panel delay and the stored keys from the host', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const isDiagramKeyTaken = vi.fn(key => key === 'Invoice')
+      mountBpmnModeler(
+        { tabElement: { ...defaultTabElement, type: 'bpmn-c7', folderId: 'f1', isSaved: false, idFollowsName: true } },
+        { config: { modeler: { propertiesPanelDebounceMs: 450 } }, isDiagramKeyTaken },
+      )
+      await flushPromises()
+      const options = BpmnJS.mock.calls.at(-1)[0]
+      expect(options.debounceInput).toBe(450)
+      expect(options.idFollowsName.isTaken('Invoice')).toBe(true)
+      expect(isDiagramKeyTaken).toHaveBeenCalledWith('Invoice', 'bpmn-c7', 'f1')
+    })
+
     it('keeps the process id of a saved diagram', async () => {
       const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
       mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: true, idFollowsName: true } })

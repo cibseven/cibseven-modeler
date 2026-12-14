@@ -350,6 +350,9 @@ const _loadedWithKey = (key, type, folderId) => type === 'form'
 	? forms.value?.some(f => f.formId === key && f.folderId === folderId)
 	: processes.value?.some(p => p.processkey === key && p.folderId === folderId)
 
+// The id that follows a new diagram's name in the properties panel skips keys of loaded diagrams (CIB7-3115)
+provide('isDiagramKeyTaken', _loadedWithKey)
+
 const validateRenameKey = newKey => {
 	if (newKey === modalData.value.processkey) return t('modalImportedFile.renameSameKey')
 	// The renamed model carries the key as the id of its process or definitions; a form id is no element id

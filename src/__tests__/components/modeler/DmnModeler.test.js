@@ -123,7 +123,7 @@ const layoutStubs = {
   MenuActionButtons: { template: '<div><slot name="leftButtons" /><slot name="rightButtons" /></div>' },
 }
 
-function mountDmnModeler(props = {}) {
+function mountDmnModeler(props = {}, provide = {}) {
   return mount(DmnModeler, {
     props: {
       xml: '',
@@ -137,6 +137,7 @@ function mountDmnModeler(props = {}) {
     global: {
       stubs: layoutStubs,
       mocks: { $t: (k) => k },
+      provide,
     },
   })
 }
@@ -345,6 +346,20 @@ describe('DmnModeler', () => {
       mountDmnModeler()
       await flushPromises()
       expect(DmnJS.mock.calls.at(-1)[0].drd.debounceInput).toBe(200)
+    })
+
+    it('takes the panel delay and the stored keys from the host', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const isDiagramKeyTaken = vi.fn(key => key === 'Credit')
+      mountDmnModeler(
+        { tabElement: { id: 'Dmn_abc', type: 'dmn', folderId: 'f1', isSaved: false, idFollowsName: true } },
+        { config: { modeler: { propertiesPanelDebounceMs: 450 } }, isDiagramKeyTaken },
+      )
+      await flushPromises()
+      const { drd } = DmnJS.mock.calls.at(-1)[0]
+      expect(drd.debounceInput).toBe(450)
+      expect(drd.idFollowsName.isTaken('Credit')).toBe(true)
+      expect(isDiagramKeyTaken).toHaveBeenCalledWith('Credit', 'dmn', 'f1')
     })
   })
 

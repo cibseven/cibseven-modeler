@@ -163,7 +163,7 @@ import ElementTemplateChooserModule from '@bpmn-io/element-template-chooser'
 import ElementTemplateIconRendererModule from './element-templates/IconRendererModule.js'
 import MakeRoomOnExpandBehaviorModule from './behaviors/MakeRoomOnExpandBehavior.js'
 import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
-import { PROPERTIES_PANEL_DEBOUNCE_MS } from '../../constants/propertiesPanel.js'
+import { propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
 import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json'
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
@@ -231,6 +231,8 @@ const isVisiblePropertyPanel = ref(true)
 const resizableDiv = ref(null)
 //config.js
 const config = inject('config', {})
+// (key, type, folderId) => whether a stored diagram the host has loaded already has that key
+const isDiagramKeyTaken = inject('isDiagramKeyTaken', null)
 
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
@@ -573,8 +575,8 @@ const initializeCamunda7Modeler = () => {
 			...extraBpmnModules,
 			lintModule
 		],
-		idFollowsName: idFollowsNameConfig(props, emit),
-		debounceInput: PROPERTIES_PANEL_DEBOUNCE_MS,
+		idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken),
+		debounceInput: propertiesPanelDebounce(config),
 		elementTemplates: props.elementTemplateJson, //templates for camunda 7
 		moddleExtensions: {
 			camunda: CamundaModdleDescriptors// for camunda 7

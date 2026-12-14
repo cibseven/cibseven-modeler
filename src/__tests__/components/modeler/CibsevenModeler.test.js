@@ -924,6 +924,15 @@ describe('CibsevenModeler', () => {
             expect(() => wrapper.vm.$.setupState.setIdFollowsName(false, 99)).not.toThrow()
         })
 
+        // The panel skips a key a stored diagram in the same folder has, as the dialog's check does
+        it('gives the modelers the check against loaded diagrams', async () => {
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            const isDiagramKeyTaken = wrapper.vm.$.provides.isDiagramKeyTaken
+            expect(isDiagramKeyTaken).toBe(wrapper.vm.$.setupState._loadedWithKey)
+            expect(isDiagramKeyTaken('no-such-key', 'bpmn-c7', 'f1')).toBe(false)
+        })
+
         it('follows again when the modeler reports an emptied id field', async () => {
             const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'my_own_id')
             expect(tab.idFollowsName).toBe(false)

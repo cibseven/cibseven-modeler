@@ -100,10 +100,11 @@ watch(nameOfProcess, name => {
     isIdDuplicated.value = false
 })
 
-// Reads the field itself, not idOfProcess, so it does not depend on v-model updating first
+// Reads the field itself, not idOfProcess, so it does not depend on v-model updating first. A field
+// holding only spaces counts as empty, as it does in the properties panel.
 const onIdInput = event => {
     isIdDuplicated.value = false
-    idEditedByHand = event.target.value !== ''
+    idEditedByHand = event.target.value.trim() !== ''
 }
 // One answer per opening: every answer opens a diagram tab, so a double click, a second Enter or
 // Accept followed by "Do it later" would open two (CIB7-2827)
