@@ -134,6 +134,128 @@ describe('ModalNewDiagram duplicate-id validation', () => {
     })
 })
 
+// The id is derived from the name while it is typed, until the user types an id themselves (CIB7-3115)
+describe('ModalNewDiagram id generated from the name', () => {
+    const idInput = wrapper => wrapper.find('#processIdInput')
+    const nameInput = wrapper => wrapper.find('#processNameInput')
+    const errors = wrapper => wrapper.findAll('.invalid-feedback').map(e => e.text())
+
+    it('fills a valid id while the name is typed', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await nameInput(wrapper).setValue('Invoice approval (DE)')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice_approval_DE')
+        expect(errors(wrapper)).toEqual([])
+        wrapper.unmount()
+    })
+
+    it('creates the diagram with the generated id without further input', async () => {
+        const check = vi.fn(() => false)
+        const cb = vi.fn()
+        const wrapper = mountModal(check)
+        await open(wrapper, cb)
+
+        await nameInput(wrapper).setValue('2024 budget')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+
+        expect(check).toHaveBeenCalledWith('_2024_budget', 'bpmn-c7')
+        expect(cb).toHaveBeenCalledWith('2024 budget', '_2024_budget')
+        wrapper.unmount()
+    })
+
+    it('keeps an id typed by hand when the name changes afterwards', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await nameInput(wrapper).setValue('Invoice')
+        await idInput(wrapper).setValue('my_own_id')
+        await nameInput(wrapper).setValue('Invoice approval')
+
+        expect(idInput(wrapper).element.value).toBe('my_own_id')
+        wrapper.unmount()
+    })
+
+    it('follows the name again once the id field is emptied', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+
+        await idInput(wrapper).setValue('my_own_id')
+        await idInput(wrapper).setValue('')
+        await nameInput(wrapper).setValue('Invoice approval')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice_approval')
+        wrapper.unmount()
+    })
+
+    it('follows the name again when opened anew after an id was typed by hand', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn())
+        await idInput(wrapper).setValue('my_own_id')
+        await wrapper.find('.btn-secondary').trigger('click')
+
+        await open(wrapper, vi.fn())
+        await nameInput(wrapper).setValue('Invoice')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice')
+        wrapper.unmount()
+    })
+
+    it('shows the duplicate message for a generated id that already exists', async () => {
+        const cb = vi.fn()
+        const wrapper = mountModal(id => id === 'Invoice')
+        await open(wrapper, cb)
+
+        await nameInput(wrapper).setValue('Invoice')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+
+        expect(errors(wrapper)).toContain('modalNewDiagram.duplicatedId')
+        expect(cb).not.toHaveBeenCalled()
+        wrapper.unmount()
+    })
+
+    it('drops the duplicate message once the name gives another id', async () => {
+        const wrapper = mountModal(id => id === 'Invoice')
+        await open(wrapper, vi.fn())
+        await nameInput(wrapper).setValue('Invoice')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+
+        await nameInput(wrapper).setValue('Invoice 2')
+
+        expect(idInput(wrapper).element.value).toBe('Invoice_2')
+        expect(errors(wrapper)).not.toContain('modalNewDiagram.duplicatedId')
+        wrapper.unmount()
+    })
+
+    it('asks for an id when the name gives none', async () => {
+        const cb = vi.fn()
+        const wrapper = mountModal()
+        await open(wrapper, cb)
+
+        await nameInput(wrapper).setValue('Счёт')
+        await wrapper.find('.btn-primary').trigger('click')
+        await flushPromises()
+
+        expect(idInput(wrapper).element.value).toBe('')
+        expect(errors(wrapper)).toContain('modalNewDiagram.fillId')
+        expect(cb).not.toHaveBeenCalled()
+        wrapper.unmount()
+    })
+
+    it('leaves forms with only an id field as they were', async () => {
+        const wrapper = mountModal()
+        await open(wrapper, vi.fn(), 'form')
+
+        expect(nameInput(wrapper).exists()).toBe(false)
+        expect(idInput(wrapper).element.value).toBe('')
+        wrapper.unmount()
+    })
+})
+
 // Every answer opens a diagram tab, so the dialog takes one per opening (CIB7-2827)
 describe('ModalNewDiagram one answer per opening', () => {
     /** A duplicate check that answers every pending call only when told to, as a slow backend does. */

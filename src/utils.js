@@ -114,6 +114,26 @@ export const setTagValueOfXml = (resXmlExternalUrl, xmlTag, attribute, xmlProper
  */
 export const isValidXmlId = id => /^[a-z_][\w.-]*$/i.test(id ?? '')
 
+const _GERMAN_LETTERS = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }
+
+/**
+ * A key that passes isValidXmlId, derived from a diagram name (CIB7-3115): umlauts are spelled out,
+ * other accents dropped, every run of characters an id cannot hold becomes one "_", and a leading
+ * digit gets a "_" in front. "Invoice approval (DE)" becomes "Invoice_approval_DE". A name with no
+ * usable character (e.g. only Cyrillic) gives "". At most maxLength characters, as the id field takes.
+ */
+export const xmlIdFromName = (name, maxLength = 100) => {
+	const id = (name ?? '')
+		.replace(/[äöüÄÖÜß]/g, letter => _GERMAN_LETTERS[letter])
+		.normalize('NFD')
+		.replace(/[̀-ͯ]/g, '')
+		.replace(/[^\w.-]+/g, '_')
+		.replace(/_{2,}/g, '_')
+		.replace(/^[._-]+/, '')
+		.replace(/_+$/, '')
+	return (/^\d/.test(id) ? `_${id}` : id).slice(0, maxLength).replace(/_+$/, '')
+}
+
 // In BPMN the collaboration or process the first diagram shows (without a diagram the collaboration,
 // else the first process), as the modeler opens it; in DMN the definitions
 const _keyElement = (doc, isDmn) => {

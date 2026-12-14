@@ -36,6 +36,7 @@ import {
     rekeyXml,
     setTagValueOfXml,
     isValidXmlId,
+    xmlIdFromName,
     getStartableProcesses,
     getSessionToken,
     getBearerToken,
@@ -715,6 +716,42 @@ describe('isValidXmlId', () => {
 
     it.each(['', null, undefined, '1invoice', '-invoice', '.invoice', 'my invoice', 'a:b', 'Prüfung', 'a$b'])('refuses %j', id => {
         expect(isValidXmlId(id)).toBe(false)
+    })
+})
+
+// The id field of the new-diagram dialog follows the name (CIB7-3115)
+describe('xmlIdFromName', () => {
+    it.each([
+        ['Invoice approval (DE)', 'Invoice_approval_DE'],
+        ['Invoice', 'Invoice'],
+        ['  leading and trailing  ', 'leading_and_trailing'],
+        ['many   spaces\tand\ttabs', 'many_spaces_and_tabs'],
+        ['a / b & c', 'a_b_c'],
+        ['keeps-dashes.and_dots', 'keeps-dashes.and_dots'],
+        ['Rechnungsprüfung Größe', 'Rechnungspruefung_Groesse'],
+        ['ÄÖÜ straße', 'AeOeUe_strasse'],
+        ['Café crème', 'Cafe_creme'],
+        ['2024 budget', '_2024_budget'],
+        ['-dash first', 'dash_first'],
+        ['.dot first', 'dot_first'],
+        ['__under first', 'under_first'],
+        ['a:b', 'a_b'],
+    ])('derives %j as %j', (name, id) => {
+        expect(xmlIdFromName(name)).toBe(id)
+    })
+
+    it.each(['', '   ', '()', 'Счёт', null, undefined])('gives an empty id for %j', name => {
+        expect(xmlIdFromName(name)).toBe('')
+    })
+
+    it.each(['Invoice approval (DE)', '2024 budget', 'Größe & Gewicht', '-x', 'a.b-c d'])('derives a valid id from %j', name => {
+        expect(isValidXmlId(xmlIdFromName(name))).toBe(true)
+    })
+
+    it('cuts the id to the maximum length without a trailing "_"', () => {
+        expect(xmlIdFromName('a'.repeat(150))).toHaveLength(100)
+        expect(xmlIdFromName(`${'a'.repeat(9)} b`, 10)).toBe('aaaaaaaaa')
+        expect(xmlIdFromName('1234567890', 5)).toBe('_1234')
     })
 })
 

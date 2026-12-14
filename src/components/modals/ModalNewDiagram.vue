@@ -30,7 +30,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="processIdInput">{{ modalNewDiagramText.processId }}</label>
-                        <input id="processIdInput" ref="processIdInputRef" type="text" maxlength="100" class="form-control form-control-sm" v-model="idOfProcess" :readonly="answering" @input="isIdDuplicated = false" @keyup.enter="handleClick">
+                        <input id="processIdInput" ref="processIdInputRef" type="text" maxlength="100" class="form-control form-control-sm" v-model="idOfProcess" :readonly="answering" @input="onIdInput" @keyup.enter="handleClick">
                         <div v-if="!isValidId && idOfProcess !== ''" tabindex="-1" role="alert" aria-live="assertive"
                             aria-atomic="true" class="d-block invalid-feedback">{{
                         $t("modalNewDiagram.qnameError") }}
@@ -66,12 +66,12 @@
 </template>
 
 <script setup>
-import { ref, computed, useId } from 'vue'
+import { ref, computed, useId, watch } from 'vue'
 
 const titleId = useId()
 import { useI18n } from 'vue-i18n'
 import { SKIP_CREATION_MODAL_KEY } from '../../constants/diagramTypes.js'
-import { isValidXmlId } from '../../utils.js'
+import { isValidXmlId, xmlIdFromName } from '../../utils.js'
 import { useModal } from '../../composables/useModal.js'
 const { t } = useI18n()
 
@@ -90,6 +90,20 @@ const isIdFilled = ref(true)
 const isValidId = computed(() => isValidXmlId(idOfProcess.value))
 // Set on Create-click by the parent-supplied check (loaded list + backend); cleared on input.
 const isIdDuplicated = ref(false)
+// The id follows the name until the user types an id of their own; emptying the id field hands it
+// back to the name (CIB7-3115)
+let idEditedByHand = false
+
+watch(nameOfProcess, name => {
+    if (idEditedByHand) return
+    idOfProcess.value = xmlIdFromName(name)
+    isIdDuplicated.value = false
+})
+
+const onIdInput = () => {
+    isIdDuplicated.value = false
+    idEditedByHand = idOfProcess.value !== ''
+}
 // One answer per opening: every answer opens a diagram tab, so a double click, a second Enter or
 // Accept followed by "Do it later" would open two (CIB7-2827)
 const answering = ref(false)
@@ -181,6 +195,7 @@ const _toggleModalNewDiagram = async (comp, callback, elementType) => {
 }
 
 const _resetField = () => {
+    idEditedByHand = false
     nameOfProcess.value = ''
     idOfProcess.value = ''
     isIdFilled.value = true
