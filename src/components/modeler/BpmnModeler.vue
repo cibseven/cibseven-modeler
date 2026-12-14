@@ -356,7 +356,6 @@ provide('loadVersionHook', async (xml, version) => {
 	const stored = await isStoredVersion(version)
 	if (!stillCurrent()) return
 	await _openDiagram(xml)
-	if (!stillCurrent()) return
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)

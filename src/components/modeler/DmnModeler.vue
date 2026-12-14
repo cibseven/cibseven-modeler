@@ -244,7 +244,6 @@ provide('loadVersionHook', async (xml, version) => {
 	const migratedXml = await migrateDiagram(xml)
 	if (!stillCurrent()) return
 	await validate(dmnModeler, migratedXml)
-	if (!stillCurrent()) return
 	toggleVersionNotSaved(!stored, props.tabElementIndex)
 	toggleEnableSave(false, props.tabElementIndex)
 	changeActiveVersion(version)

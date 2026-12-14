@@ -140,7 +140,6 @@ provide('loadVersionHook', async (schema, version) => {
 	const stored = await isStoredVersion(version)
 	if (!stillCurrent()) return
 	await importJson(schema)
-	if (!stillCurrent()) return
 	emit('toggleVersionNotSaved', !stored, props.tabElementIndex)
 	emit('toggleEnableSave', false, props.tabElementIndex)
 	changeActiveVersion(version)
