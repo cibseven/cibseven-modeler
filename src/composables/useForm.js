@@ -120,9 +120,11 @@ export default function useForm(props, emit, canvas, propertyPanel) {
     const save = async (isAutosave = false) => {
       // A manual save stores the edits the pending autosave was for
       if (!isAutosave) autosave.cancel()
+      // The schema as it is now is what gets stored, also when the user edits during the checks below
+      const schema = json
       // The form id is the backend key (unique & not-null). Never save without one,
       // otherwise the request fails with a confusing constraint error.
-      const newFormId = json?.id
+      const newFormId = schema?.id
       if (!newFormId || !String(newFormId).trim()) {
         emit('showToastMessage', { isSuccess: false, toastText: 'toastSaveErrorMissingId' })
         return false
@@ -138,19 +140,20 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         sessionResponse = result.sessionResponse
       }
 
-      emit('updateEditorXML', JSON.stringify(json, null, 2),  props.tabElementIndex)
-      const stringifyJson = JSON.stringify(json, null, 2)
+      // The editor shows what the form holds now, which may be newer than what is stored
+      emit('updateEditorXML', JSON.stringify(json, null, 2), props.tabElementIndex)
+      const stringifyJson = JSON.stringify(schema, null, 2)
 
       return _sharedSave({
         newName: newFormId,
         newKey: newFormId,
         storedKey: props.tabElement.key,
         xml: stringifyJson,
-        blob: json,
+        blob: schema,
         storeStateSlice: store.state.modeler?.forms?.forms,
         itemKeyField: 'formId',
-        createFn: () => saveForm(newFormId, json, props.tabElement.folderId),
-        updateFn: () => updateForm(props.tabElement.id, newFormId, json),
+        createFn: () => saveForm(newFormId, schema, props.tabElement.folderId),
+        updateFn: () => updateForm(props.tabElement.id, newFormId, schema),
         toTabPayload: response => ({ processId: response.id, processName: response.formId, processKey: response.formId, type: 'form' }),
         sessionResponse,
         afterSave: async response => {
@@ -159,6 +162,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
           await getFormHistoryList()
         },
         isAutosave,
+        currentContent: () => JSON.stringify(json, null, 2),
       })
     }
 

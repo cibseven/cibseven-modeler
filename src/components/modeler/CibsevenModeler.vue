@@ -478,18 +478,25 @@ const closeRemovedProcessesOpenInTab = deletedId => {
 	_closeSelectedTab(deletedTabElement)
 }
 
-//its called when a process is saved to update the store
+// Called after a save to update the store. The save clears canSave itself, only when nothing was
+// edited meanwhile, and then passes the stored content; null leaves the editor content and its
+// validation as they are. Both are set before the request below, so an edit made meanwhile is
+// not replaced
 const updateStoredLocalStorageTabNavList = async ({ processId, processName, processKey, type }, tabElementIndex, xml) => {
+	if (xml !== null) {
+		editorXML.value[tabElementIndex] = xml
+		isValidated({ validation: true, text: '' }, tabElementIndex)
+	}
 	await getStoredDiagrams()
-	tabNavList.value[tabElementIndex].id = processId
-	tabNavList.value[tabElementIndex].name = processName
-	tabNavList.value[tabElementIndex].key = processKey
-	tabNavList.value[tabElementIndex].type = type
-	tabNavList.value[tabElementIndex].navId = processName
-	tabNavList.value[tabElementIndex].canSave = false
-	editorXML.value[tabElementIndex] = xml
+	const tab = tabNavList.value[tabElementIndex]
+	// Validation is kept per key, so the stored key takes over what the tab's former key holds
+	if (tab.key !== processKey) isXmlValidated.value[processKey] = isXmlValidated.value[tab.key]
+	tab.id = processId
+	tab.name = processName
+	tab.key = processKey
+	tab.type = type
+	tab.navId = processName
 	_saveTabNavSavedLocalStorage() //saves only the diagrams saved
-	isValidated({ validation: true, text: '' }, tabElementIndex)
 	switchTabFromTabNav(tabElementIndex)
 }
 
@@ -655,7 +662,7 @@ const updateDiagramFromEditor = (xmlContent, tabElementIndex) => {
 	modeler.value[tabElementIndex]._validate(xmlContent)
 	const tab = tabNavList.value[tabElementIndex]
 
-	if (isXmlValidated.value[tab.key].validation) {
+	if (isXmlValidated.value[tab.key]?.validation) {
 		editorXML.value[tabElementIndex] = xmlContent // update xml from modeler
 		tab.canSave = true //enables save button
 		modeler.value[tabElementIndex]._saveXmlAfterUpdate(tab.type?.startsWith('bpmn') ?? false, xmlContent, tabElementIndex)

@@ -431,4 +431,64 @@ describe('useDiagramSave', () => {
             expect(autosaveHook).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ state: 'saved' }))
         })
     })
+
+    // An edit made while the request ran is not in what was stored
+    describe('an edit made during the save', () => {
+        const cleared = emitted => emitted.some(e => e.event === 'toggleEnableSave' && e.args[0] === false)
+        const versionCleared = emitted => emitted.some(e => e.event === 'toggleVersionNotSaved' && e.args[0] === false)
+        const storedXml = emitted => emitted.find(e => e.event === 'updateStoredLocalStorageTabNavList').args[2]
+
+        it.each([
+            ['an update', { isSaved: true }, { storedKey: 'my-key' }],
+            ['a first save', {}, {}],
+        ])('keeps the tab unsaved after %s and leaves the editor content alone', async (_, tab, opts) => {
+            const functionToExecute = vi.fn()
+            const { save, emitted } = withSetup({ tabElement: makeTabElement(tab) })
+            const result = await save(makeSaveOpts({ ...opts, functionToExecute, currentContent: async () => '<xml edited/>' }))
+
+            expect(result).toBe(true)
+            expect(cleared(emitted)).toBe(false)
+            // A version opened meanwhile is not the stored one either
+            expect(versionCleared(emitted)).toBe(false)
+            expect(storedXml(emitted)).toBeNull()
+            // It would judge the outdated templates of content the editor no longer holds
+            expect(functionToExecute).not.toHaveBeenCalled()
+        })
+
+        it.each([
+            ['an update', { isSaved: true }, { storedKey: 'my-key' }],
+            ['a first save', {}, {}],
+        ])('clears the mark after %s when nothing changed meanwhile', async (_, tab, opts) => {
+            const functionToExecute = vi.fn()
+            const { save, emitted } = withSetup({ tabElement: makeTabElement(tab) })
+            await save(makeSaveOpts({ ...opts, functionToExecute, currentContent: () => '<xml/>' }))
+
+            expect(cleared(emitted)).toBe(true)
+            expect(versionCleared(emitted)).toBe(true)
+            expect(storedXml(emitted)).toBe('<xml/>')
+            expect(functionToExecute).toHaveBeenCalledWith('<xml/>')
+        })
+
+        // Nothing is marked as saved that may not be
+        it('keeps the tab unsaved when the content cannot be read', async () => {
+            const { save, emitted } = withSetup({ tabElement: makeTabElement({ isSaved: true }) })
+            await save(makeSaveOpts({ storedKey: 'my-key', currentContent: vi.fn().mockRejectedValue(new Error('broken')) }))
+
+            expect(cleared(emitted)).toBe(false)
+            expect(storedXml(emitted)).toBeNull()
+        })
+
+        it('reads the content only once the request has answered', async () => {
+            let answer
+            const currentContent = vi.fn(() => '<xml/>')
+            const { save } = withSetup({ tabElement: makeTabElement({ isSaved: true }) })
+            const saving = save(makeSaveOpts({ storedKey: 'my-key', currentContent, updateFn: () => new Promise(resolve => { answer = resolve }) }))
+            await Promise.resolve()
+            expect(currentContent).not.toHaveBeenCalled()
+
+            answer({ id: 'upd-id', name: 'My Diagram', processkey: 'my-key' })
+            await saving
+            expect(currentContent).toHaveBeenCalledOnce()
+        })
+    })
 })
