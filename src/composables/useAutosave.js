@@ -66,8 +66,8 @@ export default function useAutosave(saveFn, options) {
 	// one, which is dropped as well
 	const settle = async () => {
 		let dropped = cancel()
-		while (running) {
-			await running
+		for (let current = running; current; current = running) {
+			await current
 			dropped = cancel() || dropped
 		}
 		return dropped

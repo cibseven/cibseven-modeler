@@ -198,40 +198,30 @@ describe('ConfirmModal', () => {
             await wrapper.find('.modal-footer .btn:last-child').trigger('click')
         })
 
-        it('lets the user leave when the leave dialog is accepted', async () => {
-            const accept = vi.fn()
-            const cancel = vi.fn()
-            const wrapper = mountConfirmModal({ type: 'leave', functionAfterAccepting: accept, functionAfterCanceling: cancel })
-            await wrapper.find('.modal-footer .btn:last-child').trigger('click')
-            expect(accept).toHaveBeenCalledOnce()
-            expect(cancel).not.toHaveBeenCalled()
-        })
+        describe.each([
+            ['leave', 'lets the user leave', 'keeps the user in the modeler'],
+            ['discard', 'opens the version', 'keeps the edits'],
+        ])('the %s dialog', (type, onAccept, onCancel) => {
+            const mountWithAnswers = () => {
+                const accept = vi.fn()
+                const cancel = vi.fn()
+                const wrapper = mountConfirmModal({ type, functionAfterAccepting: accept, functionAfterCanceling: cancel })
+                return { wrapper, accept, cancel }
+            }
 
-        it('keeps the user in the modeler when the leave dialog is cancelled', async () => {
-            const accept = vi.fn()
-            const cancel = vi.fn()
-            const wrapper = mountConfirmModal({ type: 'leave', functionAfterAccepting: accept, functionAfterCanceling: cancel })
-            await wrapper.find('.btn-secondary').trigger('click')
-            expect(cancel).toHaveBeenCalledOnce()
-            expect(accept).not.toHaveBeenCalled()
-        })
+            it(`${onAccept} when accepted`, async () => {
+                const { wrapper, accept, cancel } = mountWithAnswers()
+                await wrapper.find('.modal-footer .btn:last-child').trigger('click')
+                expect(accept).toHaveBeenCalledOnce()
+                expect(cancel).not.toHaveBeenCalled()
+            })
 
-        it('opens the version when the discard dialog is accepted', async () => {
-            const accept = vi.fn()
-            const cancel = vi.fn()
-            const wrapper = mountConfirmModal({ type: 'discard', functionAfterAccepting: accept, functionAfterCanceling: cancel })
-            await wrapper.find('.modal-footer .btn:last-child').trigger('click')
-            expect(accept).toHaveBeenCalledOnce()
-            expect(cancel).not.toHaveBeenCalled()
-        })
-
-        it('keeps the edits when the discard dialog is cancelled', async () => {
-            const accept = vi.fn()
-            const cancel = vi.fn()
-            const wrapper = mountConfirmModal({ type: 'discard', functionAfterAccepting: accept, functionAfterCanceling: cancel })
-            await wrapper.find('.btn-secondary').trigger('click')
-            expect(cancel).toHaveBeenCalledOnce()
-            expect(accept).not.toHaveBeenCalled()
+            it(`${onCancel} when cancelled`, async () => {
+                const { wrapper, accept, cancel } = mountWithAnswers()
+                await wrapper.find('.btn-secondary').trigger('click')
+                expect(cancel).toHaveBeenCalledOnce()
+                expect(accept).not.toHaveBeenCalled()
+            })
         })
 
         // Used when the tab that asks closes meanwhile

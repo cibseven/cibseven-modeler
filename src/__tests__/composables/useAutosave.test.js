@@ -140,6 +140,26 @@ describe('useAutosave', () => {
         expect(settled).toBe(true)
     })
 
+    // An edit while it waits for one save can start another before the first ends
+    it('settle also waits for a save that starts while it waits', async () => {
+        const finishers = []
+        const saveFn = vi.fn(() => new Promise(resolve => { finishers.push(resolve) }))
+        const { schedule, settle } = useAutosave(saveFn, { enabled: true, delayMs: 100 })
+        schedule()
+        vi.advanceTimersByTime(100)
+        let settled = false
+        const waiting = settle().then(() => { settled = true })
+        schedule()
+        vi.advanceTimersByTime(100)
+        finishers[0]()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(saveFn).toHaveBeenCalledTimes(2)
+        expect(settled).toBe(false)
+        finishers[1]()
+        await waiting
+        expect(settled).toBe(true)
+    })
+
     // An edit while the save runs schedules another one, which would run during the question
     it('settle drops a save scheduled while it waits, and says so', async () => {
         let finish
