@@ -15,14 +15,15 @@
  *  limitations under the License.
  */
 import { describe, it, expect } from 'vitest'
-import { PROPERTIES_PANEL_DEBOUNCE_MS, propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
+import { NAME_ID_DEBOUNCE_MS, PROPERTIES_PANEL_DEBOUNCE_MS, propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
 
 describe('propertiesPanelDebounce', () => {
-    it('waits 200 ms unless the host says otherwise', () => {
-        expect(PROPERTIES_PANEL_DEBOUNCE_MS).toBe(200)
-        expect(propertiesPanelDebounce(undefined)).toBe(200)
-        expect(propertiesPanelDebounce({})).toBe(200)
-        expect(propertiesPanelDebounce({ modeler: {} })).toBe(200)
+    it('waits 200 ms for name and id, and bpmn.io\'s 600 ms for the other fields unless the host says otherwise', () => {
+        expect(NAME_ID_DEBOUNCE_MS).toBe(200)
+        expect(PROPERTIES_PANEL_DEBOUNCE_MS).toBe(600)
+        expect(propertiesPanelDebounce(undefined)).toBe(600)
+        expect(propertiesPanelDebounce({})).toBe(600)
+        expect(propertiesPanelDebounce({ modeler: {} })).toBe(600)
     })
 
     it.each([0, 450, 600])('takes %j ms from config.modeler.propertiesPanelDebounceMs', value => {
@@ -35,6 +36,6 @@ describe('propertiesPanelDebounce', () => {
     })
 
     it.each([-1, '300', null, true, Number.NaN, Infinity])('ignores %j', value => {
-        expect(propertiesPanelDebounce({ modeler: { propertiesPanelDebounceMs: value } })).toBe(200)
+        expect(propertiesPanelDebounce({ modeler: { propertiesPanelDebounceMs: value } })).toBe(600)
     })
 })

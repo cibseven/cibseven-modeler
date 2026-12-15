@@ -360,12 +360,17 @@ describe('BpmnModeler', () => {
       expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
     })
 
-    // bpmn.io waits 600 ms by default before a typed field reaches the diagram
-    it('writes typed panel fields to the diagram after 200 ms', async () => {
+    // Name and id after 200 ms, the other fields after bpmn.io's 600 ms (CIB7-3115)
+    it('gives the panel its delay per field, after the panel\'s own modules', async () => {
       const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const FieldDebounceModule = (await import('../../../components/modeler/behaviors/FieldDebounceModule.js')).default
+      const { BpmnPropertiesPanelModule } = await import('bpmn-js-properties-panel')
       mountBpmnModeler()
       await flushPromises()
-      expect(BpmnJS.mock.calls.at(-1)[0].debounceInput).toBe(200)
+      const { debounceInput, additionalModules } = BpmnJS.mock.calls.at(-1)[0]
+      expect(debounceInput).toBe(600)
+      expect(additionalModules.indexOf(BpmnPropertiesPanelModule)).toBeGreaterThan(-1)
+      expect(additionalModules.indexOf(FieldDebounceModule)).toBeGreaterThan(additionalModules.indexOf(BpmnPropertiesPanelModule))
     })
 
     it('takes the panel delay and the stored keys from the host', async () => {

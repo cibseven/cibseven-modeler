@@ -164,6 +164,7 @@ import ElementTemplateIconRendererModule from './element-templates/IconRendererM
 import MakeRoomOnExpandBehaviorModule from './behaviors/MakeRoomOnExpandBehavior.js'
 import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
 import { propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
+import FieldDebounceModule from './behaviors/FieldDebounceModule.js'
 import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json'
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
@@ -576,6 +577,8 @@ const initializeCamunda7Modeler = () => {
 			IdFollowsNameBehaviorModule,
 			{ clipboard: ['value', props.clipboard] },
 			...extraBpmnModules,
+			// After the properties panel modules, so its delay per field replaces theirs
+			FieldDebounceModule,
 			lintModule
 		],
 		idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),

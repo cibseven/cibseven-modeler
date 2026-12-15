@@ -110,6 +110,7 @@ import 'dmn-js-properties-panel/dist/assets/properties-panel.css'
 import minimapModule from 'diagram-js-minimap'
 import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
 import { propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
+import FieldDebounceModule from './behaviors/FieldDebounceModule.js'
 import 'diagram-js-minimap/assets/diagram-js-minimap.css'
 
 import MenuActionButtons from '../layout/MenuActionButtons.vue'
@@ -264,7 +265,8 @@ onMounted(async () => {
 	dmnModeler = new DmnJS({
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
-			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule],
+			// FieldDebounceModule after the properties panel modules, so its delay per field replaces theirs
+			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule, FieldDebounceModule],
 			idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),
 			debounceInput: propertiesPanelDebounce(config),
 		},

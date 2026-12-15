@@ -17,14 +17,16 @@
 
 /**
  * How long the BPMN and DMN properties panels wait after the last keystroke before they write a
- * field to the diagram (bpmn.io's default is 600 ms). Shorter, so what follows a field, such as the
- * id that follows the name of a new diagram (CIB7-3115), shows up while the user is still looking.
+ * field to the diagram. The name and id fields are quicker, so the id that follows the name of a new
+ * diagram (CIB7-3115) shows up while the user is still looking; every other field keeps bpmn.io's
+ * default, so typing in documentation or a script still makes few undo steps and validations.
  */
-export const PROPERTIES_PANEL_DEBOUNCE_MS = 200
+export const NAME_ID_DEBOUNCE_MS = 200
+export const PROPERTIES_PANEL_DEBOUNCE_MS = 600
 
 /**
- * The delay to pass to the panels as their debounceInput: the host's config.modeler.propertiesPanelDebounceMs
- * when it is a number of milliseconds (or false, to write every keystroke), else the default above.
+ * The delay for the fields other than name and id: the host's config.modeler.propertiesPanelDebounceMs
+ * when it is a number of milliseconds (or false, to write every keystroke), else bpmn.io's default.
  */
 export const propertiesPanelDebounce = config => {
 	const value = config?.modeler?.propertiesPanelDebounceMs
