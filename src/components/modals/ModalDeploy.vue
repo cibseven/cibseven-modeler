@@ -302,7 +302,9 @@ const emit = defineEmits([
 	'toggleModal',
 	'showToastMessage',
 	'addErrorMessageToConsole',
-	'showConsoleNotification'
+	'showConsoleNotification',
+	// (tabId) after a deployment worked: its key now belongs to a deployed definition (CIB7-3115)
+	'deployed',
 ])
 
 const { t } = useI18n()
@@ -536,6 +538,7 @@ const _deploy = async settings => {
 		_reportError(settings, 'toastDeployErrorDeploy', res)
 		return null
 	}
+	emit('deployed', settings.tabId)
 	return res
 }
 

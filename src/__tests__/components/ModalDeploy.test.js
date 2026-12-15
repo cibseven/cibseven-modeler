@@ -379,6 +379,24 @@ describe('ModalDeploy — deploy and start', () => {
         }
     })
 
+    // The modeler then keeps the key of the deployed diagram, saved or not (CIB7-3115)
+    it('reports the tab whose diagram was deployed', async () => {
+        const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+        await openModal(wrapper)
+        await deployButton(wrapper).trigger('click')
+        await flushPromises()
+        expect(wrapper.emitted('deployed')).toEqual([['tab-1']])
+    })
+
+    it('reports no deployment that failed', async () => {
+        deployProcess.mockResolvedValue({})
+        const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+        await openModal(wrapper)
+        await deployButton(wrapper).trigger('click')
+        await flushPromises()
+        expect(wrapper.emitted('deployed')).toBeUndefined()
+    })
+
     it('starts the process of a diagram with a pool by its process id, not by the collaboration id', async () => {
         const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
         await openModal(wrapper)

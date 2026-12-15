@@ -937,6 +937,14 @@ describe('CibsevenModeler', () => {
             expect(processServiceMocks.keyExistsRemote).toHaveBeenCalledWith('Invoice', 'bpmn-c7', 'f1')
         })
 
+        // A deployment fixes the key, saved or not
+        it('marks the tab whose diagram was deployed', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            wrapper.vm.$.setupState.markDeployed(tab.id)
+            expect(tab.isDeployed).toBe(true)
+            expect(() => wrapper.vm.$.setupState.markDeployed('no-such-tab')).not.toThrow()
+        })
+
         // A first save fixes the key while it runs; a failed one frees it
         it('marks the tab while its first save runs', async () => {
             const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')

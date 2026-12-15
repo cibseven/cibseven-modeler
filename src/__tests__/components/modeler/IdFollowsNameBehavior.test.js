@@ -91,7 +91,11 @@ const setup = ({ type = 'bpmn:Process', id = 'Process_abc', name, assignedIds = 
         isTakenRemote,
         setFollows,
     }
-    const diagram = new Diagram({ canvas: { container }, modules: [CommandModule, SelectionModule, ModelingModule, IdFollowsNameModule], idFollowsName: config, propertiesPanel: { parent: panel } })
+    // The DRD editor of dmn-js has the view of its definitions box, bpmn-js has none
+    const definitionPropertiesView = { idElement: null }
+    const modules = [CommandModule, SelectionModule, ModelingModule, IdFollowsNameModule]
+    if (type === 'dmn:Definitions') modules.push({ definitionPropertiesView: ['value', definitionPropertiesView] })
+    const diagram = new Diagram({ canvas: { container }, modules, idFollowsName: config, propertiesPanel: { parent: panel } })
     diagrams.push(diagram)
     const businessObject = { $type: type, id, name, $model: { ids: { assigned: key => assignedIds[key] ?? false } } }
     const root = { id, businessObject }
@@ -99,8 +103,9 @@ const setup = ({ type = 'bpmn:Process', id = 'Process_abc', name, assignedIds = 
     diagram.get('commandStack').registerHandler('element.updateProperties', UpdatePropertiesHandler)
     // The definitions box dmn-js draws on the DRD canvas
     const canvasBox = document.createElement('div')
-    canvasBox.innerHTML = '<div class="dmn-definitions-name" contenteditable="true"></div><div class="dmn-definitions-id" contenteditable="true"></div>'
+    canvasBox.innerHTML = `<div class="dmn-definitions-name" contenteditable="true">${name ?? ''}</div><div class="dmn-definitions-id" contenteditable="true">${id}</div>`
     diagram.get('canvas').getContainer().appendChild(canvasBox)
+    definitionPropertiesView.idElement = canvasBox.querySelector('.dmn-definitions-id')
 
     const commandStack = diagram.get('commandStack')
     const update = properties => commandStack.execute('element.updateProperties', { element: root, properties })
@@ -494,6 +499,50 @@ describe('IdFollowsNameBehavior', () => {
         })
     })
 
+    // dmn-js redraws its definitions box only on import and when the box is left
+    describe('the definitions box on the DMN canvas', () => {
+        const dmn = (options = {}) => setup({ type: 'dmn:Definitions', id: 'Dmn_abc', name: 'Credit', ...options })
+
+        it('shows an id that follows a name changed in the panel', () => {
+            const { update, canvasIdBox } = dmn()
+            update({ name: 'Credit check' })
+            expect(canvasIdBox().textContent).toBe('Credit_check')
+        })
+
+        it('shows the id again after undo', () => {
+            const { update, canvasIdBox, commandStack } = dmn()
+            update({ name: 'Credit check' })
+            commandStack.undo()
+            expect(canvasIdBox().textContent).toBe('Dmn_abc')
+        })
+
+        it('is left alone while the user types in it', () => {
+            const { update, canvasIdBox } = dmn()
+            const box = canvasIdBox()
+            box.tabIndex = 0
+            box.focus()
+            box.textContent = 'typing'
+            update({ name: 'Credit check' })
+            expect(box.textContent).toBe('typing')
+            box.blur()
+        })
+
+        // Emptied and left before dmn-js commits the box 300 ms after the last keystroke: dmn-js then
+        // sends what the box shows, which must be the filled id, not the user's old one
+        it('shows the id filled from the name, so the late commit sends that one', () => {
+            const env = dmn({ name: 'Credit check' })
+            env.update({ id: 'hand_id' })
+            fireInput(env.canvasIdBox(), '')
+            // dmn-js puts the model's id back into the box when it is left
+            env.canvasIdBox().textContent = 'hand_id'
+            leave(env.canvasIdBox())
+            expect(env.canvasIdBox().textContent).toBe('Credit_check')
+            env.update({ id: env.canvasIdBox().textContent })
+            expect(env.businessObject.id).toBe('Credit_check')
+            expect(env.state.follows).toBe(true)
+        })
+    })
+
     // From the first save on, the key belongs to the stored diagram
     describe('a fixed key', () => {
         it('stays when a name change from before the save is undone or redone', () => {
@@ -564,6 +613,7 @@ describe('idFollowsNameConfig', () => {
     it.each([
         ['a saved diagram', tab({ isSaved: true })],
         ['a diagram whose first save runs', tab({ isSavingFirstTime: true })],
+        ['a deployed diagram never saved', tab({ isDeployed: true })],
         ['an id typed by hand', tab({ idFollowsName: false })],
         ['a tab opened from a file or the server', tab({ idFollowsName: undefined })],
     ])('does not follow for %s', (_, tabElement) => {
@@ -577,6 +627,7 @@ describe('idFollowsNameConfig', () => {
     it.each([
         [tab(), false],
         [tab({ isSavingFirstTime: true }), true],
+        [tab({ isDeployed: true }), true],
         [tab({ isSaved: true }), true],
     ])('fixes the key from the first save on (%o)', (tabElement, fixed) => {
         expect(configFor(tabElement).config.isKeyFixed()).toBe(fixed)

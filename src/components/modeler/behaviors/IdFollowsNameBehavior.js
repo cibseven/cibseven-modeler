@@ -19,7 +19,7 @@
 // new-diagram dialog (CIB7-3115). The id is the process key (BPMN) or the definitions id (DMN):
 // changing it once the diagram is stored would cut it off from its versions, deployments and
 // callers. The host says through config.idFollowsName whether the id follows (follows) and whether
-// the key is fixed because a save has started or happened (isKeyFixed).
+// the key is fixed because a save has started or happened, or a deployment worked (isKeyFixed).
 //
 // - The derived id is added to the name change itself, so one undo restores both. Once the key is
 //   fixed, an undo or redo of such a change leaves the id alone.
@@ -233,13 +233,23 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 	eventBus.on('commandStack.element.updateProperties.revert', keepFixedKey)
 	eventBus.on('commandStack.element.updateProperties.execute', keepFixedKey)
 
+	// dmn-js redraws the definitions box on its DRD canvas only on import and when the box is left, so
+	// an id changed elsewhere (the panel, or this module) would stay stale there; and a box showing
+	// the old id would send it again when dmn-js commits the box 300 ms after the last keystroke.
+	// Not while the user types in it.
+	const showIdOnCanvas = element => {
+		const box = injector.get('definitionPropertiesView', false)?.idElement
+		if (!box || box.contains(document.activeElement)) return
+		box.textContent = element.businessObject.id
+	}
+	const afterRun = (context, follows) => {
+		if (context?.idFollows) setFollows(follows)
+		if (context?.properties && 'id' in context.properties && _isKeyElement(context.element, canvas)) showIdOnCanvas(context.element)
+	}
+
 	// Executed fires for the first run and for redo, reverted for undo
-	eventBus.on('commandStack.element.updateProperties.executed', ({ context }) => {
-		if (context?.idFollows) setFollows(context.idFollows.after)
-	})
-	eventBus.on('commandStack.element.updateProperties.reverted', ({ context }) => {
-		if (context?.idFollows) setFollows(context.idFollows.before)
-	})
+	eventBus.on('commandStack.element.updateProperties.executed', ({ context }) => { afterRun(context, context?.idFollows?.after) })
+	eventBus.on('commandStack.element.updateProperties.reverted', ({ context }) => { afterRun(context, context?.idFollows?.before) })
 }
 
 IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selection', 'injector', 'config.idFollowsName', 'config.propertiesPanel']
@@ -247,14 +257,15 @@ IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selec
 /**
  * The config a modeler component passes for its tab. The id follows while the tab is a new diagram
  * the user can edit, whose id came from the name or was generated (tabElement.idFollowsName), and
- * whose key is not fixed yet: a first save fixes it as soon as it starts (tabElement.isSavingFirstTime).
+ * whose key is not fixed yet: a first save fixes it as soon as it starts (tabElement.isSavingFirstTime),
+ * and so does a deployment that worked, saved or not (tabElement.isDeployed).
  * setFollows emits the component's "set-id-follows-name" event (follows, tabElementIndex).
  * isKeyTaken(key, type, folderId) checks the stored diagrams the host has loaded,
  * isKeyTakenRemote(key, type, folderId) resolves whether the server has the key.
  */
 export const idFollowsNameConfig = (props, emit, isKeyTaken = null, isKeyTakenRemote = null) => {
 	const tab = () => props.tabElement
-	const isKeyFixed = () => !!(tab()?.isSaved || tab()?.isSavingFirstTime)
+	const isKeyFixed = () => !!(tab()?.isSaved || tab()?.isSavingFirstTime || tab()?.isDeployed)
 	const canFollow = () => !props.readOnly && !isKeyFixed()
 	return {
 		follows: () => canFollow() && tab()?.idFollowsName === true,

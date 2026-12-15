@@ -162,7 +162,8 @@
 	<FolderPickerModal ref="importPicker" />
 	<modal-deploy :diagram="editorXML[activeTab]" v-if="activeTab > -1" :showModal="isShowModal"
 		:tabNavList="tabNavList[activeTab]" @toggleModal="toggleModal" @showToastMessage="showToastMessage"
-		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification">
+		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification"
+		@deployed="markDeployed">
 	</modal-deploy>
 	<toast-message ref="toastComponent" :timestamp="getTimeStamp()" :success="isSuccess" :bodyTextAlt="toastBodyTextAlt"
 		:headerText="$t(toastText + '.title')"
@@ -397,6 +398,13 @@ const _idFollowsName = (nameUpdated, idUpdated) => !idUpdated || idUpdated.trim(
 // Off when the id is typed by hand in the panel, on again when its emptied field is filled from the name
 const setIdFollowsName = (follows, tabElementIndex) => {
 	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = follows
+}
+
+// A deployed diagram keeps its key, saved or not: the next deployment must reach the same definition.
+// The deploy dialog names the tab by the id it had when the dialog opened.
+const markDeployed = tabId => {
+	const tab = tabNavList.value.find(tabElement => tabElement.id === tabId)
+	if (tab) tab.isDeployed = true
 }
 
 // A first save fixes the key it sends from the moment it starts; a failed one frees it again
