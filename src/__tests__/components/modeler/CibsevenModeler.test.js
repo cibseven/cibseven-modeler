@@ -938,11 +938,40 @@ describe('CibsevenModeler', () => {
         })
 
         // A deployment fixes the key, saved or not
-        it('marks the tab whose diagram was deployed', async () => {
+        it('marks the tab whose diagram was deployed, and the one whose deployment runs', async () => {
             const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
-            wrapper.vm.$.setupState.markDeployed(tab.id)
+            const { setDeployRunning, markDeployed } = wrapper.vm.$.setupState
+            setDeployRunning(tab, true)
+            expect(tab.isDeploying).toBe(true)
+            setDeployRunning(tab, false)
+            expect(tab.isDeploying).toBe(false)
+            markDeployed(tab)
             expect(tab.isDeployed).toBe(true)
-            expect(() => wrapper.vm.$.setupState.markDeployed('no-such-tab')).not.toThrow()
+        })
+
+        // The dialog does not check open tabs, so two unsaved tabs can have the same id
+        it('marks only the deployed one of two tabs with the same id', async () => {
+            const { wrapper, tab: first } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            startPage(wrapper).vm.$emit('createNewBpmnc7Diagram', 'diagram.xml', 'bpmn-c7', vi.fn())
+            await flushPromises()
+            await newDiagramMocks.toggle.mock.calls.at(-1)[1]('Invoice', 'Invoice')
+            await flushPromises()
+            const second = tabManagerState.tabNavList.value.at(-1)
+            expect(second).not.toBe(first)
+            expect(second.id).toBe(first.id)
+
+            wrapper.vm.$.setupState.markDeployed(second)
+
+            expect(second.isDeployed).toBe(true)
+            expect(first.isDeployed).toBeUndefined()
+        })
+
+        it('ignores a tab that is no longer open', async () => {
+            const { wrapper } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            const closed = { id: 'Invoice' }
+            wrapper.vm.$.setupState.markDeployed(closed)
+            wrapper.vm.$.setupState.setDeployRunning(closed, true)
+            expect(closed).toEqual({ id: 'Invoice' })
         })
 
         // A first save fixes the key while it runs; a failed one frees it

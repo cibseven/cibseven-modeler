@@ -294,6 +294,33 @@ describe('IdFollowsNameBehavior', () => {
                 expect(businessObject.id).toBe('Invoice')
             })
 
+            // An import (the XML editor, another version) replaces the diagram meanwhile
+            it('drops an answer that comes after an import', async () => {
+                vi.useFakeTimers()
+                let answer
+                const isTakenRemote = vi.fn(() => new Promise(resolve => { answer = resolve }))
+                const { diagram, businessObject, update } = setup({ isTakenRemote })
+                update({ name: 'Invoice' })
+                await vi.advanceTimersByTimeAsync(REMOTE_CHECK_DELAY_MS)
+                const imported = { id: 'Imported', businessObject: { $type: 'bpmn:Process', id: 'Imported' } }
+                diagram.get('canvas').setRootElement(imported)
+                diagram.get('eventBus').fire('import.done')
+                answer(true)
+                await vi.advanceTimersByTimeAsync(0)
+                expect(businessObject.id).toBe('Invoice')
+                expect(imported.businessObject.id).toBe('Imported')
+            })
+
+            it('does not ask at all once an import came before typing paused', async () => {
+                vi.useFakeTimers()
+                const isTakenRemote = vi.fn(async () => true)
+                const { diagram, update } = setup({ isTakenRemote })
+                update({ name: 'Invoice' })
+                diagram.get('eventBus').fire('import.done')
+                await vi.advanceTimersByTimeAsync(REMOTE_CHECK_DELAY_MS)
+                expect(isTakenRemote).not.toHaveBeenCalled()
+            })
+
             it('stops asking when the modeler is destroyed', async () => {
                 vi.useFakeTimers()
                 const isTakenRemote = vi.fn(async () => true)
@@ -543,6 +570,51 @@ describe('IdFollowsNameBehavior', () => {
         })
     })
 
+    // The XML editor and loading another version go through an import, not through the panel
+    describe('an imported diagram', () => {
+        const importWith = (env, id, name = env.businessObject.name) => {
+            Object.assign(env.businessObject, { id, name })
+            env.diagram.get('eventBus').fire('import.done')
+        }
+
+        it('no longer follows when its id is not one its name gives', () => {
+            const env = setup({ id: 'Invoice', name: 'Invoice' })
+            importWith(env, 'billing_main')
+            expect(env.state.follows).toBe(false)
+        })
+
+        it('no longer follows when only its name was changed to one that gives another id', () => {
+            const env = setup({ id: 'Invoice', name: 'Invoice' })
+            importWith(env, 'Invoice', 'Billing')
+            expect(env.state.follows).toBe(false)
+        })
+
+        it.each([
+            ['the id its name gives', 'Invoice'],
+            ['a variant of it', 'Invoice_3'],
+        ])('keeps following with %s', (_, id) => {
+            const env = setup({ id: 'Invoice', name: 'Invoice' })
+            importWith(env, id)
+            expect(env.state.follows).toBe(true)
+        })
+
+        // As with a generated id before the first name
+        it('keeps following when its name gives no id', () => {
+            const env = setup({ id: 'Process_abc' })
+            importWith(env, 'Process_xyz', undefined)
+            expect(env.state.follows).toBe(true)
+        })
+
+        it('changes nothing for a diagram that no longer follows, or has pools', () => {
+            const notFollowing = setup({ id: 'Invoice', name: 'Invoice', followsAtStart: false })
+            importWith(notFollowing, 'billing_main')
+            expect(notFollowing.setFollows).not.toHaveBeenCalled()
+            const withPools = setup({ type: 'bpmn:Collaboration', id: 'Collaboration_1', name: 'Invoice' })
+            importWith(withPools, 'billing_main')
+            expect(withPools.setFollows).not.toHaveBeenCalled()
+        })
+    })
+
     // From the first save on, the key belongs to the stored diagram
     describe('a fixed key', () => {
         it('stays when a name change from before the save is undone or redone', () => {
@@ -614,6 +686,7 @@ describe('idFollowsNameConfig', () => {
         ['a saved diagram', tab({ isSaved: true })],
         ['a diagram whose first save runs', tab({ isSavingFirstTime: true })],
         ['a deployed diagram never saved', tab({ isDeployed: true })],
+        ['a diagram whose deployment runs', tab({ isDeploying: true })],
         ['an id typed by hand', tab({ idFollowsName: false })],
         ['a tab opened from a file or the server', tab({ idFollowsName: undefined })],
     ])('does not follow for %s', (_, tabElement) => {

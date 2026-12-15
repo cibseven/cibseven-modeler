@@ -19,7 +19,7 @@
 // new-diagram dialog (CIB7-3115). The id is the process key (BPMN) or the definitions id (DMN):
 // changing it once the diagram is stored would cut it off from its versions, deployments and
 // callers. The host says through config.idFollowsName whether the id follows (follows) and whether
-// the key is fixed because a save has started or happened, or a deployment worked (isKeyFixed).
+// the key is fixed because a save or deployment has started or happened (isKeyFixed).
 //
 // - The derived id is added to the name change itself, so one undo restores both. Once the key is
 //   fixed, an undo or redo of such a change leaves the id alone.
@@ -117,7 +117,8 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 		const check = ++remoteCheck
 		clearTimeout(remoteTimer)
 		remoteTimer = setTimeout(async () => {
-			const movedOn = () => check !== remoteCheck || element.businessObject.id !== applied || !follows()
+			// Also when an import (the XML editor, another version) replaced the element meanwhile
+			const movedOn = () => check !== remoteCheck || element !== keyElement() || element.businessObject.id !== applied || !follows()
 			try {
 				for (let n = 1; n <= MAX_VARIANTS; n++) {
 					const candidate = _variant(derived, n)
@@ -193,7 +194,28 @@ export function IdFollowsNameBehavior(eventBus, canvas, elementRegistry, selecti
 	}
 	watchIdField(propertiesPanelConfig?.parent, PANEL_ID_FIELD, true)
 	watchIdField(canvas.getContainer?.(), CANVAS_ID_FIELD, false)
-	eventBus.on('diagram.destroy', () => { clearTimeout(remoteTimer) })
+	const cancelRemoteCheck = () => {
+		remoteCheck++
+		clearTimeout(remoteTimer)
+	}
+	eventBus.on('diagram.destroy', cancelRemoteCheck)
+
+	// An imported diagram (the XML editor, another version) whose id is not one its name gives was
+	// given that id on purpose: it no longer follows the name. A name that gives no id says nothing,
+	// as with a generated id before the first name.
+	const isFromName = (id, derived) => {
+		for (let n = 1; n <= MAX_VARIANTS; n++) {
+			if (_variant(derived, n) === id) return true
+		}
+		return false
+	}
+	eventBus.on('import.done', () => {
+		cancelRemoteCheck()
+		const element = keyElement()
+		if (!element || !follows()) return
+		const derived = xmlIdFromName(element.businessObject.name)
+		if (derived && !isFromName(element.businessObject.id, derived)) setFollows(false)
+	})
 
 	eventBus.on('commandStack.element.updateProperties.preExecute', ({ context }) => {
 		const { element, properties } = context
@@ -258,14 +280,15 @@ IdFollowsNameBehavior.$inject = ['eventBus', 'canvas', 'elementRegistry', 'selec
  * The config a modeler component passes for its tab. The id follows while the tab is a new diagram
  * the user can edit, whose id came from the name or was generated (tabElement.idFollowsName), and
  * whose key is not fixed yet: a first save fixes it as soon as it starts (tabElement.isSavingFirstTime),
- * and so does a deployment that worked, saved or not (tabElement.isDeployed).
+ * and so does a deployment from the moment it starts (tabElement.isDeploying) and for good once it
+ * worked, saved or not (tabElement.isDeployed).
  * setFollows emits the component's "set-id-follows-name" event (follows, tabElementIndex).
  * isKeyTaken(key, type, folderId) checks the stored diagrams the host has loaded,
  * isKeyTakenRemote(key, type, folderId) resolves whether the server has the key.
  */
 export const idFollowsNameConfig = (props, emit, isKeyTaken = null, isKeyTakenRemote = null) => {
 	const tab = () => props.tabElement
-	const isKeyFixed = () => !!(tab()?.isSaved || tab()?.isSavingFirstTime || tab()?.isDeployed)
+	const isKeyFixed = () => !!(tab()?.isSaved || tab()?.isSavingFirstTime || tab()?.isDeploying || tab()?.isDeployed)
 	const canFollow = () => !props.readOnly && !isKeyFixed()
 	return {
 		follows: () => canFollow() && tab()?.idFollowsName === true,

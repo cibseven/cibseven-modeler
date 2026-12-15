@@ -163,7 +163,7 @@
 	<modal-deploy :diagram="editorXML[activeTab]" v-if="activeTab > -1" :showModal="isShowModal"
 		:tabNavList="tabNavList[activeTab]" @toggleModal="toggleModal" @showToastMessage="showToastMessage"
 		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification"
-		@deployed="markDeployed">
+		@deployed="markDeployed" @deploy-running="setDeployRunning">
 	</modal-deploy>
 	<toast-message ref="toastComponent" :timestamp="getTimeStamp()" :success="isSuccess" :bodyTextAlt="toastBodyTextAlt"
 		:headerText="$t(toastText + '.title')"
@@ -400,11 +400,17 @@ const setIdFollowsName = (follows, tabElementIndex) => {
 	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = follows
 }
 
-// A deployed diagram keeps its key, saved or not: the next deployment must reach the same definition.
-// The deploy dialog names the tab by the id it had when the dialog opened.
-const markDeployed = tabId => {
-	const tab = tabNavList.value.find(tabElement => tabElement.id === tabId)
-	if (tab) tab.isDeployed = true
+// A deployed diagram keeps its key, saved or not: the next deployment must reach the same definition,
+// and while a deployment runs the key it was sent with may not move. The deploy dialog hands over the
+// tab it opened for, not its id, which two unsaved tabs can share.
+const _openTab = tab => (tabNavList.value.includes(tab) ? tab : null)
+const markDeployed = tab => {
+	const openTab = _openTab(tab)
+	if (openTab) openTab.isDeployed = true
+}
+const setDeployRunning = (tab, running) => {
+	const openTab = _openTab(tab)
+	if (openTab) openTab.isDeploying = running
 }
 
 // A first save fixes the key it sends from the moment it starts; a failed one frees it again
