@@ -166,6 +166,7 @@ import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
 import linterConfig from '../../../linterConfig'
+import { withDocumentationUrls } from '../../utils/lintDocumentation.js'
 
 import camundaPlatformBehaviors from 'camunda-bpmn-js-behaviors/lib/camunda-platform'
 
@@ -554,7 +555,7 @@ const initializeCamunda7Modeler = () => {
 			parent: propertyPanel.value
 		},
 		linting: {
-			bpmnlint: linterConfig
+			bpmnlint: withDocumentationUrls(linterConfig)
 		},
 		additionalModules: [
 			BpmnPropertiesPanelModule,
