@@ -993,6 +993,127 @@ describe('CibsevenModeler', () => {
       expect(done).toHaveBeenCalledTimes(1)
     })
 
+    // The id keeps following the name in the properties panel unless it was typed by hand (CIB7-3115)
+    describe('whether the id of the new model follows its name', () => {
+        const createWith = async (event, type, name, id) => {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('<bpmn:process id="x"/>') }))
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            startPage(wrapper).vm.$emit(event, 'diagram.xml', type, vi.fn())
+            await flushPromises()
+            const answer = newDiagramMocks.toggle.mock.calls.at(-1)[1]
+            await answer(name, id)
+            await flushPromises()
+            return { wrapper, tab: tabManagerState.tabNavList.value.at(-1) }
+        }
+
+        it.each([
+            ['createNewBpmnc7Diagram', 'bpmn-c7'],
+            ['createNewDmnDiagram', 'dmn'],
+        ])('follows when %s took the id derived from the name', async (event, type) => {
+            const { tab } = await createWith(event, type, 'Invoice approval', 'Invoice_approval')
+            expect(tab.idFollowsName).toBe(true)
+        })
+
+        it('follows when the id was generated because the dialog was turned off', async () => {
+            localStorage.setItem(SKIP_CREATION_MODAL_KEY, 'true')
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve('<bpmn:process id="x"/>') }))
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            startPage(wrapper).vm.$emit('createNewBpmnc7Diagram', 'diagram.xml', 'bpmn-c7', vi.fn())
+            await flushPromises()
+            expect(tabManagerState.tabNavList.value.at(-1).idFollowsName).toBe(true)
+        })
+
+        it.each([
+            ['createNewBpmnc7Diagram', 'bpmn-c7'],
+            ['createNewDmnDiagram', 'dmn'],
+        ])('does not follow when the id was typed by hand in the dialog of %s', async (event, type) => {
+            const { tab } = await createWith(event, type, 'Invoice approval', 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+        })
+
+        it('does not follow an id typed without a name', async () => {
+            const { tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', null, 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+        })
+
+        it('stops following when the modeler reports an id typed by hand', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            wrapper.vm.$.setupState.setIdFollowsName(false, tabManagerState.tabNavList.value.indexOf(tab))
+            expect(tab.idFollowsName).toBe(false)
+            expect(() => wrapper.vm.$.setupState.setIdFollowsName(false, 99)).not.toThrow()
+        })
+
+        // The panel skips a key a stored diagram in the same folder has, as the dialog's check does
+        it('gives the modelers the check against loaded diagrams', async () => {
+            const wrapper = mountCibsevenModeler()
+            await flushPromises()
+            const isDiagramKeyTaken = wrapper.vm.$.provides.isDiagramKeyTaken
+            expect(isDiagramKeyTaken).toBe(wrapper.vm.$.setupState._loadedWithKey)
+            expect(isDiagramKeyTaken('no-such-key', 'bpmn-c7', 'f1')).toBe(false)
+            // …and the server's, as the dialog asks it
+            processServiceMocks.keyExistsRemote.mockResolvedValueOnce(true)
+            await expect(wrapper.vm.$.provides.isDiagramKeyTakenRemote('Invoice', 'bpmn-c7', 'f1')).resolves.toBe(true)
+            expect(processServiceMocks.keyExistsRemote).toHaveBeenCalledWith('Invoice', 'bpmn-c7', 'f1')
+        })
+
+        // A deployment fixes the key, saved or not
+        it('marks the tab whose diagram was deployed, and the one whose deployment runs', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            const { setDeployRunning, markDeployed } = wrapper.vm.$.setupState
+            setDeployRunning(tab, true)
+            expect(tab.isDeploying).toBe(true)
+            setDeployRunning(tab, false)
+            expect(tab.isDeploying).toBe(false)
+            markDeployed(tab)
+            expect(tab.isDeployed).toBe(true)
+        })
+
+        // The dialog does not check open tabs, so two unsaved tabs can have the same id
+        it('marks only the deployed one of two tabs with the same id', async () => {
+            const { wrapper, tab: first } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            startPage(wrapper).vm.$emit('createNewBpmnc7Diagram', 'diagram.xml', 'bpmn-c7', vi.fn())
+            await flushPromises()
+            await newDiagramMocks.toggle.mock.calls.at(-1)[1]('Invoice', 'Invoice')
+            await flushPromises()
+            const second = tabManagerState.tabNavList.value.at(-1)
+            expect(second).not.toBe(first)
+            expect(second.id).toBe(first.id)
+
+            wrapper.vm.$.setupState.markDeployed(second)
+
+            expect(second.isDeployed).toBe(true)
+            expect(first.isDeployed).toBeUndefined()
+        })
+
+        it('ignores a tab that is no longer open', async () => {
+            const { wrapper } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            const closed = { id: 'Invoice' }
+            wrapper.vm.$.setupState.markDeployed(closed)
+            wrapper.vm.$.setupState.setDeployRunning(closed, true)
+            expect(closed).toEqual({ id: 'Invoice' })
+        })
+
+        // A first save fixes the key while it runs; a failed one frees it
+        it('marks the tab while its first save runs', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'Invoice')
+            const index = tabManagerState.tabNavList.value.indexOf(tab)
+            wrapper.vm.$.setupState.setFirstSaveRunning(true, index)
+            expect(tab.isSavingFirstTime).toBe(true)
+            wrapper.vm.$.setupState.setFirstSaveRunning(false, index)
+            expect(tab.isSavingFirstTime).toBe(false)
+            expect(() => wrapper.vm.$.setupState.setFirstSaveRunning(true, 99)).not.toThrow()
+        })
+
+        it('follows again when the modeler reports an emptied id field', async () => {
+            const { wrapper, tab } = await createWith('createNewBpmnc7Diagram', 'bpmn-c7', 'Invoice', 'my_own_id')
+            expect(tab.idFollowsName).toBe(false)
+            wrapper.vm.$.setupState.setIdFollowsName(true, tabManagerState.tabNavList.value.indexOf(tab))
+            expect(tab.idFollowsName).toBe(true)
+        })
+    })
+
     it('releases the button even when the new model cannot be prepared', async () => {
       localStorage.setItem(SKIP_CREATION_MODAL_KEY, 'true')
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))

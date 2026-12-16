@@ -332,6 +332,45 @@ describe('DmnModeler', () => {
       await flushPromises()
       expect(DmnJS).toHaveBeenCalled()
     })
+
+    // The id of a new diagram follows the name of its definitions (CIB7-3115)
+    it('lets the id of the definitions follow their name on a new tab', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const IdFollowsNameModule = (await import('../../../components/modeler/behaviors/IdFollowsNameBehavior.js')).default
+      const wrapper = mountDmnModeler({ tabElement: { id: 'Dmn_abc', isSaved: false, idFollowsName: true } })
+      await flushPromises()
+      const { drd } = DmnJS.mock.calls.at(-1)[0]
+      expect(drd.additionalModules).toContain(IdFollowsNameModule)
+      expect(drd.idFollowsName.follows()).toBe(true)
+      drd.idFollowsName.setFollows(false)
+      expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
+    })
+
+    // Name and id after 200 ms, the other fields after bpmn.io's 600 ms (CIB7-3115)
+    it('gives the panel its delay per field, after the panel\'s own modules', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const FieldDebounceModule = (await import('../../../components/modeler/behaviors/FieldDebounceModule.js')).default
+      const { DmnPropertiesPanelModule } = await import('dmn-js-properties-panel')
+      mountDmnModeler()
+      await flushPromises()
+      const { drd } = DmnJS.mock.calls.at(-1)[0]
+      expect(drd.debounceInput).toBe(600)
+      expect(drd.additionalModules.indexOf(FieldDebounceModule)).toBeGreaterThan(drd.additionalModules.indexOf(DmnPropertiesPanelModule))
+    })
+
+    it('takes the panel delay and the stored keys from the host', async () => {
+      const DmnJS = (await import('dmn-js/lib/Modeler')).default
+      const isDiagramKeyTaken = vi.fn(key => key === 'Credit')
+      mountDmnModeler(
+        { tabElement: { id: 'Dmn_abc', type: 'dmn', folderId: 'f1', isSaved: false, idFollowsName: true } },
+        { config: { modeler: { propertiesPanelDebounceMs: 450 } }, isDiagramKeyTaken },
+      )
+      await flushPromises()
+      const { drd } = DmnJS.mock.calls.at(-1)[0]
+      expect(drd.debounceInput).toBe(450)
+      expect(drd.idFollowsName.isTaken('Credit')).toBe(true)
+      expect(isDiagramKeyTaken).toHaveBeenCalledWith('Credit', 'dmn', 'f1')
+    })
   })
 
   describe('exposed methods', () => {

@@ -114,6 +114,33 @@ export const setTagValueOfXml = (resXmlExternalUrl, xmlTag, attribute, xmlProper
  */
 export const isValidXmlId = id => /^[a-z_][\w.-]*$/i.test(id ?? '')
 
+// Letters spelled out rather than stripped: umlauts, and Latin letters that have no accent to strip
+const _SPELLED_OUT = {
+	ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss',
+	æ: 'ae', Æ: 'Ae', œ: 'oe', Œ: 'Oe', ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', đ: 'd', Đ: 'D',
+}
+
+/**
+ * A key that passes isValidXmlId, derived from a diagram name (CIB7-3115): umlauts and letters such
+ * as "ø" or "ł" are spelled out, other accents dropped, every run of characters an id cannot hold
+ * becomes one "_" (together with any "-" or "." next to it), separators at either end are dropped,
+ * and a leading digit gets a "_" in front. "Invoice approval (DE)" and "Invoice - approval (DE)"
+ * both become "Invoice_approval_DE". A name with no usable character (e.g. only Cyrillic) gives "".
+ * At most maxLength characters, as the id field takes.
+ */
+export const xmlIdFromName = (name, maxLength = 100) => {
+	const id = (name ?? '')
+		// The same name gives the same id whether its umlauts arrive composed or decomposed
+		.normalize('NFC')
+		.replace(/[äöüÄÖÜßæÆœŒøØłŁđĐ]/g, letter => _SPELLED_OUT[letter])
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\w.-]+/g, '_')
+		.replace(/[._-]*_[._-]*/g, '_')
+		.replace(/^[._-]+/, '')
+	return (/^\d/.test(id) ? `_${id}` : id).slice(0, maxLength).replace(/[._-]+$/, '')
+}
+
 // In BPMN the collaboration or process the first diagram shows (without a diagram the collaboration,
 // else the first process), as the modeler opens it; in DMN the definitions
 const _keyElement = (doc, isDmn) => {

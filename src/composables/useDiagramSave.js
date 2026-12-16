@@ -115,7 +115,19 @@ export default function useDiagramSave(props, emit, sessionHooks = {}) {
    *                                             editor, serialized as `xml`; tells an edit made during the save
    * @returns {Promise<boolean>} true on success, false on validation error or exception
    */
-  const save = async ({
+  // The key a first save sends is fixed from the moment the save starts, so an id that follows the
+  // name in the properties panel (CIB7-3115) stops before the server stores it; a failed save frees it
+  const save = async options => {
+    if (props.readOnly || props.tabElement.isSaved) return _save(options)
+    emit('set-first-save-running', true, props.tabElementIndex)
+    try {
+      return await _save(options)
+    } finally {
+      emit('set-first-save-running', false, props.tabElementIndex)
+    }
+  }
+
+  const _save = async ({
     _newName,
     newKey,
     storedKey,

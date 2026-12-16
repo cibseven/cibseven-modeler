@@ -108,6 +108,9 @@ import 'dmn-js-decision-table/assets/css/dmn-js-decision-table-controls.css'
 import 'dmn-js-decision-table/assets/css/dmn-js-decision-table.css'
 import 'dmn-js-properties-panel/dist/assets/properties-panel.css'
 import minimapModule from 'diagram-js-minimap'
+import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
+import { propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
+import FieldDebounceModule from './behaviors/FieldDebounceModule.js'
 import 'diagram-js-minimap/assets/diagram-js-minimap.css'
 
 import MenuActionButtons from '../layout/MenuActionButtons.vue'
@@ -207,6 +210,8 @@ const emit = defineEmits([
 	'setTypeOfDiagramForModeler',
 	'toggleConsole',
 	'show-console-notification',
+	'set-id-follows-name',
+	'set-first-save-running',
 ])
 
 const {
@@ -229,6 +234,11 @@ const {
 
 const onConsolePanelVisibility = open => { isConsoleOpen.value = open }
 
+const config = inject('config', {})
+// (key, type, folderId) => whether a stored diagram the host has loaded already has that key,
+// and (key, type, folderId) => Promise of whether the server has it
+const isDiagramKeyTaken = inject('isDiagramKeyTaken', null)
+const isDiagramKeyTakenRemote = inject('isDiagramKeyTakenRemote', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const autosaveOptions = inject('autosaveOptions', null)
@@ -260,7 +270,10 @@ onMounted(async () => {
 	dmnModeler = new DmnJS({
 		drd: {
 			propertiesPanel: { parent: dmnProperties.value },
-			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule]
+			// FieldDebounceModule after the properties panel modules, so its delay per field replaces theirs
+			additionalModules: [DmnPropertiesPanelModule, DmnPropertiesProviderModule, CamundaPropertiesProviderModule, minimapModule, IdFollowsNameBehaviorModule, FieldDebounceModule],
+			idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),
+			debounceInput: propertiesPanelDebounce(config),
 		},
 		container: canvas.value,
 		moddleExtensions: {

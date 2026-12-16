@@ -352,6 +352,53 @@ describe('BpmnModeler', () => {
       await flushPromises()
       expect(BpmnJS).toHaveBeenCalled()
     })
+
+    // The id of a new diagram follows the name of its process (CIB7-3115)
+    it('lets the process id follow its name on a new tab', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const IdFollowsNameModule = (await import('../../../components/modeler/behaviors/IdFollowsNameBehavior.js')).default
+      const wrapper = mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: false, idFollowsName: true } })
+      await flushPromises()
+      const options = BpmnJS.mock.calls.at(-1)[0]
+      expect(options.additionalModules).toContain(IdFollowsNameModule)
+      expect(options.idFollowsName.follows()).toBe(true)
+      options.idFollowsName.setFollows(false)
+      expect(wrapper.emitted('set-id-follows-name')).toEqual([[false, 0]])
+    })
+
+    // Name and id after 200 ms, the other fields after bpmn.io's 600 ms (CIB7-3115)
+    it('gives the panel its delay per field, after the panel\'s own modules', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const FieldDebounceModule = (await import('../../../components/modeler/behaviors/FieldDebounceModule.js')).default
+      const { BpmnPropertiesPanelModule } = await import('bpmn-js-properties-panel')
+      mountBpmnModeler()
+      await flushPromises()
+      const { debounceInput, additionalModules } = BpmnJS.mock.calls.at(-1)[0]
+      expect(debounceInput).toBe(600)
+      expect(additionalModules.indexOf(BpmnPropertiesPanelModule)).toBeGreaterThan(-1)
+      expect(additionalModules.indexOf(FieldDebounceModule)).toBeGreaterThan(additionalModules.indexOf(BpmnPropertiesPanelModule))
+    })
+
+    it('takes the panel delay and the stored keys from the host', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      const isDiagramKeyTaken = vi.fn(key => key === 'Invoice')
+      mountBpmnModeler(
+        { tabElement: { ...defaultTabElement, type: 'bpmn-c7', folderId: 'f1', isSaved: false, idFollowsName: true } },
+        { config: { modeler: { propertiesPanelDebounceMs: 450 } }, isDiagramKeyTaken },
+      )
+      await flushPromises()
+      const options = BpmnJS.mock.calls.at(-1)[0]
+      expect(options.debounceInput).toBe(450)
+      expect(options.idFollowsName.isTaken('Invoice')).toBe(true)
+      expect(isDiagramKeyTaken).toHaveBeenCalledWith('Invoice', 'bpmn-c7', 'f1')
+    })
+
+    it('keeps the process id of a saved diagram', async () => {
+      const BpmnJS = (await import('bpmn-js/lib/Modeler')).default
+      mountBpmnModeler({ tabElement: { ...defaultTabElement, isSaved: true, idFollowsName: true } })
+      await flushPromises()
+      expect(BpmnJS.mock.calls.at(-1)[0].idFollowsName.follows()).toBe(false)
+    })
   })
 
   describe('bpmn-tools slot', () => {

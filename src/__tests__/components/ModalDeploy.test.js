@@ -379,6 +379,46 @@ describe('ModalDeploy — deploy and start', () => {
         }
     })
 
+    // The modeler then keeps the key of the deployed diagram, saved or not (CIB7-3115). It names the
+    // tab itself, not its id, which two unsaved tabs can share
+    it('reports the tab whose diagram was deployed, and the deployment running before', async () => {
+        const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+        await openModal(wrapper)
+        const tab = wrapper.props('tabNavList')
+        deployProcess.mockImplementation(async () => {
+            expect(wrapper.emitted('deploy-running')).toEqual([[tab, true]])
+            return { id: 'deployment-1' }
+        })
+        await deployButton(wrapper).trigger('click')
+        await flushPromises()
+        expect(wrapper.emitted('deploy-running')).toEqual([[tab, true], [tab, false]])
+        expect(wrapper.emitted('deployed')).toEqual([[tab]])
+    })
+
+    it('reports the tab the dialog was opened for, even after switching tabs', async () => {
+        const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+        await openModal(wrapper)
+        const opened = wrapper.props('tabNavList')
+        await wrapper.setProps({ tabNavList: { type: 'bpmn-c7', id: 'tab-1', name: 'Same id', folderId: null, isSaved: false } })
+        await deployButton(wrapper).trigger('click')
+        await flushPromises()
+        expect(wrapper.emitted('deployed')[0][0]).toBe(opened)
+    })
+
+    it.each([
+        ['an answer without a deployment', () => deployProcess.mockResolvedValue({})],
+        ['a refusal', () => deployProcess.mockRejectedValue(new Error('refused'))],
+    ])('reports no deployment for %s, and the end of the one that ran', async (_, failWith) => {
+        failWith()
+        const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+        await openModal(wrapper)
+        const tab = wrapper.props('tabNavList')
+        await deployButton(wrapper).trigger('click')
+        await flushPromises()
+        expect(wrapper.emitted('deployed')).toBeUndefined()
+        expect(wrapper.emitted('deploy-running')).toEqual([[tab, true], [tab, false]])
+    })
+
     it('starts the process of a diagram with a pool by its process id, not by the collaboration id', async () => {
         const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
         await openModal(wrapper)

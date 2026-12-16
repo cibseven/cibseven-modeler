@@ -122,6 +122,8 @@ const emit = defineEmits([
 	'showToastMessage',
 	'toggleEnableSave',
 	'toggleIsSaved',
+	// Emitted by the shared save; forms have no id that follows a name, so nothing listens
+	'set-first-save-running',
 	'toggleVersionNotSaved',
 	'updateIsButtonDisabled',
 	'updateStoredLocalStorageTabNavList',

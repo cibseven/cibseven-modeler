@@ -302,7 +302,11 @@ const emit = defineEmits([
 	'toggleModal',
 	'showToastMessage',
 	'addErrorMessageToConsole',
-	'showConsoleNotification'
+	'showConsoleNotification',
+	// (tab, running) while a deployment runs, and (tab) after it worked: the key the diagram was sent
+	// with belongs to a deployed definition, so it may not move meanwhile nor afterwards (CIB7-3115)
+	'deploy-running',
+	'deployed',
 ])
 
 const { t } = useI18n()
@@ -356,6 +360,8 @@ const deploying = ref(false)
 const startableProcesses = ref([])
 const startProcessId = ref(null)
 const deployingTabId = ref(null) // snapshotted at open time; prevents wrong-tab attribution on tab-switch
+// The tab itself, snapshotted with it: two unsaved tabs can share an id, the object is the one tab
+let deployingTab = null
 
 const isBpmn = computed(() => props.tabNavList?.type?.startsWith('bpmn'))
 
@@ -493,6 +499,7 @@ const _closeModal = () => closeButton.value.click() // simulates on button close
 /** What the dialog says at the click: the dialog stays editable while the requests run. */
 const _settingsAtClick = () => ({
 	tabId: deployingTabId.value ?? props.tabNavList.id,
+	tab: deployingTab ?? props.tabNavList,
 	selectedAuth: selected.value,
 	credentialsEntered: usesEnteredCredentials.value,
 	auth: [_getAuthType(), _getToken(), _getUsername(), _getPassword()],
@@ -518,6 +525,7 @@ const _deploy = async settings => {
 	if (!_validateAdditionalDeploymentResources(mainResourceName)) return null
 
 	let res
+	emit('deploy-running', settings.tab, true)
 	try {
 		res = await deployProcess(
 			...settings.auth,
@@ -530,12 +538,15 @@ const _deploy = async settings => {
 		console.warn('Error deploying process:', error)
 		_reportError(settings, 'toastDeployErrorDeploy', error)
 		return null
+	} finally {
+		emit('deploy-running', settings.tab, false)
 	}
 	_saveDeployValuesLocalStorage(settings.selectedAuth, settings.customEndpoint, settings.useCustomEndpoint)
 	if (!res?.id) {
 		_reportError(settings, 'toastDeployErrorDeploy', res)
 		return null
 	}
+	emit('deployed', settings.tab)
 	return res
 }
 
@@ -701,6 +712,7 @@ const _checkKeyInUse = async current => {
 
 const _showModalComp = () => {
 	deployingTabId.value = props.tabNavList.id // capture before the user can switch tabs
+	deployingTab = props.tabNavList
 	deploymentName.value = _getProcessKeyForDeployName() // set the name of the deploy
 	additionalDeploymentResources.value = []
 	formPickerList.value = []

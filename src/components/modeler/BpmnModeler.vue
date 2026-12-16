@@ -162,6 +162,9 @@ import ScopedTemplateGroupsModule from './element-templates/ScopedGroupsModule.j
 import ElementTemplateChooserModule from '@bpmn-io/element-template-chooser'
 import ElementTemplateIconRendererModule from './element-templates/IconRendererModule.js'
 import MakeRoomOnExpandBehaviorModule from './behaviors/MakeRoomOnExpandBehavior.js'
+import IdFollowsNameBehaviorModule, { idFollowsNameConfig } from './behaviors/IdFollowsNameBehavior.js'
+import { propertiesPanelDebounce } from '../../constants/propertiesPanel.js'
+import FieldDebounceModule from './behaviors/FieldDebounceModule.js'
 import CamundaModdleDescriptors from 'camunda-bpmn-moddle/resources/camunda.json'
 import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
@@ -231,6 +234,10 @@ const isVisiblePropertyPanel = ref(true)
 const resizableDiv = ref(null)
 //config.js
 const config = inject('config', {})
+// (key, type, folderId) => whether a stored diagram the host has loaded already has that key,
+// and (key, type, folderId) => Promise of whether the server has it
+const isDiagramKeyTaken = inject('isDiagramKeyTaken', null)
+const isDiagramKeyTakenRemote = inject('isDiagramKeyTakenRemote', null)
 
 const CompareButtonComponent = inject('compareButtonComponent', null)
 const VersionButtonComponent = inject('versionButtonComponent', null)
@@ -255,6 +262,8 @@ const emit = defineEmits([
 	'toggleVersionNotSaved',
 	'updateDownloadLink',
 	'showConsoleNotification',
+	'set-id-follows-name',
+	'set-first-save-running',
 ])
 
 const props = defineProps({
@@ -571,10 +580,15 @@ const initializeCamunda7Modeler = () => {
 			customTranslateModule,
 			camundaPlatformBehaviors,
 			MakeRoomOnExpandBehaviorModule,
+			IdFollowsNameBehaviorModule,
 			{ clipboard: ['value', props.clipboard] },
 			...extraBpmnModules,
+			// After the properties panel modules, so its delay per field replaces theirs
+			FieldDebounceModule,
 			lintModule
 		],
+		idFollowsName: idFollowsNameConfig(props, emit, isDiagramKeyTaken, isDiagramKeyTakenRemote),
+		debounceInput: propertiesPanelDebounce(config),
 		elementTemplates: props.elementTemplateJson, //templates for camunda 7
 		moddleExtensions: {
 			camunda: CamundaModdleDescriptors// for camunda 7

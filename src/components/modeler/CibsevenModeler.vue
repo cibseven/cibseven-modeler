@@ -67,7 +67,7 @@
 				@updateIsButtonDisabled="updateIsButtonDisabled" @updateDownloadLink="_updateDownloadLink"
 				@resizeTabNav="resizeTabNav"
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList" @isValidated="isValidated"
-				@updateTabName="updateTabName"
+				@updateTabName="updateTabName" @set-id-follows-name="setIdFollowsName" @set-first-save-running="setFirstSaveRunning"
 				@setTypeOfDiagramForModeler="setTypeOfDiagramForModeler" @toggleIsSaved="toggleIsSaved"
 				@toggleVersionNotSaved="toggleVersionNotSaved" @toggleOutdatedTemplateBtn="toggleOutdatedTemplateBtn"
 				@show-console-notification="showConsoleNotification">
@@ -98,7 +98,7 @@
 				@updateStoredLocalStorageTabNavList="updateStoredLocalStorageTabNavList"
 				@showToastMessage="showToastMessage" @setTypeOfDiagramForModeler="setTypeOfDiagramForModeler"
 				@toggleIsSaved="toggleIsSaved" @resizeTabNav="resizeTabNav" @toggleConsole="toggleConsole"
-				@show-console-notification="showConsoleNotification"
+				@show-console-notification="showConsoleNotification" @set-id-follows-name="setIdFollowsName" @set-first-save-running="setFirstSaveRunning"
 				:isModelerVisible="tabNavList[index].isModelerVisible"
 				:consoleErrors="consoleErrorsList[index]"
 				:activePropertiesTab="props.activePropertiesTab"
@@ -162,7 +162,8 @@
 	<FolderPickerModal ref="importPicker" />
 	<modal-deploy :diagram="editorXML[activeTab]" v-if="activeTab > -1" :showModal="isShowModal"
 		:tabNavList="tabNavList[activeTab]" @toggleModal="toggleModal" @showToastMessage="showToastMessage"
-		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification">
+		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification"
+		@deployed="markDeployed" @deploy-running="setDeployRunning">
 	</modal-deploy>
 	<toast-message ref="toastComponent" :timestamp="getTimeStamp()" :success="isSuccess" :bodyTextAlt="toastBodyTextAlt"
 		:headerText="$t(toastText + '.title')"
@@ -204,7 +205,7 @@ import * as monaco from '../../monaco-setup.js'
 import { useStore } from 'vuex'
 import { useRoute, useRouter } from 'vue-router'
 
-import { compareXML, getTimeStamp, getTagValueFromXml, getProcessKeyFromBpmn, generateUniqueId, setTagValueOfXml, filterTemplates, resolveTabIndexById, isValidXmlId } from '../../utils.js'
+import { compareXML, getTimeStamp, getTagValueFromXml, getProcessKeyFromBpmn, generateUniqueId, setTagValueOfXml, filterTemplates, resolveTabIndexById, isValidXmlId, xmlIdFromName } from '../../utils.js'
 import Clipboard from 'diagram-js/lib/features/clipboard/Clipboard'
 import { ref, onMounted, onUnmounted, nextTick, watch, computed, inject, provide } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -365,6 +366,11 @@ const _loadedWithKey = (key, type, folderId) => type === 'form'
 	? forms.value?.some(f => f.formId === key && f.folderId === folderId)
 	: processes.value?.some(p => p.processkey === key && p.folderId === folderId)
 
+// The id that follows a new diagram's name in the properties panel skips keys of loaded diagrams,
+// and those the server has once typing pauses (CIB7-3115)
+provide('isDiagramKeyTaken', _loadedWithKey)
+provide('isDiagramKeyTakenRemote', keyExistsRemote)
+
 const validateRenameKey = newKey => {
 	if (newKey === modalData.value.processkey) return t('modalImportedFile.renameSameKey')
 	// The renamed model carries the key as the id of its process or definitions; a form id is no element id
@@ -400,6 +406,33 @@ watch(() => store.getters['modeler/elementTemplates/allElementTemplateContents']
 	elementTemplateJson.value = filterTemplates(templateContents, config)
 }, { deep: true })
 
+// The id of a new diagram keeps following its name in the properties panel when it was generated or
+// came from the name in the dialog, not when it was typed by hand there (CIB7-3115)
+const _idFollowsName = (nameUpdated, idUpdated) => !idUpdated || idUpdated.trim() === xmlIdFromName(nameUpdated)
+
+// Off when the id is typed by hand in the panel, on again when its emptied field is filled from the name
+const setIdFollowsName = (follows, tabElementIndex) => {
+	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].idFollowsName = follows
+}
+
+// A deployed diagram keeps its key, saved or not: the next deployment must reach the same definition,
+// and while a deployment runs the key it was sent with may not move. The deploy dialog hands over the
+// tab it opened for, not its id, which two unsaved tabs can share.
+const _openTab = tab => (tabNavList.value.includes(tab) ? tab : null)
+const markDeployed = tab => {
+	const openTab = _openTab(tab)
+	if (openTab) openTab.isDeployed = true
+}
+const setDeployRunning = (tab, running) => {
+	const openTab = _openTab(tab)
+	if (openTab) openTab.isDeploying = running
+}
+
+// A first save fixes the key it sends from the moment it starts; a failed one frees it again
+const setFirstSaveRunning = (running, tabElementIndex) => {
+	if (tabNavList.value[tabElementIndex]) tabNavList.value[tabElementIndex].isSavingFirstTime = running
+}
+
 // Asks for name and id first unless the user opted out; done() releases the start page button
 const _startCreation = async (callback, type, done) => {
 	try {
@@ -419,7 +452,7 @@ const createNewBpmnDiagram = async (diagramXML, type, done) => {
 
 		if (nameUpdated) finalXml = setTagValueOfXml(finalXml, 'bpmn:process', 'name', name)
 
-		tabNavList.value.push({ version: 0, type: type, name: name, navId: uniqueId, id: uniqueId, key: name, keyOfTabNav: name, canSave: true, isSaved: false, isModelerVisible: false, isPropertyPanelVisible: false, isEditorVisible: false, folderId: currentFolderId.value })
+		tabNavList.value.push({ version: 0, type: type, name: name, navId: uniqueId, id: uniqueId, key: name, keyOfTabNav: name, canSave: true, isSaved: false, isModelerVisible: false, isPropertyPanelVisible: false, isEditorVisible: false, folderId: currentFolderId.value, idFollowsName: _idFollowsName(nameUpdated, idUpdated) })
 		tabNavListXml.value[tabNavList.value.length - 1] = finalXml
 		editorXML.value[tabNavList.value.length - 1] = finalXml
 		switchTabFromTabNav(tabNavList.value.length - 1)
@@ -435,7 +468,7 @@ const createNewDmnDiagram = async (dmnXML, type, done) => {
 
 		if (nameUpdated) finalXml = setTagValueOfXml(finalXml, 'definitions', 'name', name)
 
-		tabNavList.value.push({ version: 0, type: type, name: name, navId: uniqueId, id: uniqueId, key: name, keyOfTabNav: name, canSave: true, isSaved: false, isModelerVisible: false, isPropertyPanelVisible: false, isEditorVisible: false, folderId: currentFolderId.value })
+		tabNavList.value.push({ version: 0, type: type, name: name, navId: uniqueId, id: uniqueId, key: name, keyOfTabNav: name, canSave: true, isSaved: false, isModelerVisible: false, isPropertyPanelVisible: false, isEditorVisible: false, folderId: currentFolderId.value, idFollowsName: _idFollowsName(nameUpdated, idUpdated) })
 		tabNavListXml.value[tabNavList.value.length - 1] = finalXml
 		editorXML.value[tabNavList.value.length - 1] = finalXml
 		switchTabFromTabNav(tabNavList.value.length - 1)
