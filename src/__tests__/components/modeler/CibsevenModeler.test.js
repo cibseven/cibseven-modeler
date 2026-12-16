@@ -259,6 +259,33 @@ describe('CibsevenModeler', () => {
       expect(wrapper.find('.tab-nav-stub').exists()).toBe(true)
     })
 
+    it('points the help links of its properties panels to the CIB seven manual until it is unmounted', async () => {
+      const camunda = 'https://docs.camunda.org/manual/latest/user-guide/process-engine/history/'
+      const panelWith = () => {
+        const panel = document.createElement('div')
+        panel.className = 'bio-properties-panel'
+        panel.innerHTML = `<a href="${camunda}">Learn more</a>`
+        return panel
+      }
+      const wrapper = mountCibsevenModeler()
+      await flushPromises()
+      const panel = panelWith()
+      const authorLink = document.createElement('a')
+      authorLink.setAttribute('href', camunda)
+      wrapper.element.querySelector('.tab-content').append(panel, authorLink)
+      await flushPromises()
+
+      expect(panel.querySelector('a').getAttribute('href')).toBe('https://docs.cibseven.org/manual/latest/user-guide/process-engine/history/')
+      expect(authorLink.getAttribute('href')).toBe(camunda)
+
+      const root = wrapper.element
+      wrapper.unmount()
+      const later = panelWith()
+      root.appendChild(later)
+      await flushPromises()
+      expect(later.querySelector('a').getAttribute('href')).toBe(camunda)
+    })
+
     it('shows StartPage on dashboard tab when diagrams loaded', async () => {
       const wrapper = mountCibsevenModeler()
       await flushPromises()
