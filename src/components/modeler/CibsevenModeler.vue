@@ -15,7 +15,7 @@
    limitations under the License.
 -->
 <template>
-	<div class="h-100">
+	<div ref="modelerRoot" class="h-100">
 		<DropZone @handleDropFile="importFile">
 			<div class="custom-content position-relative w-100 h-100 justify-content-center align-items-center"
 				style="display: flex;  background-color: lightgray; font-size: 2em; opacity: 0.3; color: var(--bs-rimary);">
@@ -234,6 +234,7 @@ import { keyExistsRemote, fetchProcessByKey } from '../../services/processServic
 import { fetchUserFolder } from '../../services/folderService.js'
 import { canEditFolder } from '../../utils/projectRights.js'
 import { hasUnsavedChanges } from '../../utils/unsavedChanges.js'
+import { useCibSevenManualLinks } from '../../composables/useCibSevenManualLinks.js'
 
 // Provide monaco for child components (MonacoEditor, MonacoConsole)
 // This is necessary when used as a library since the host app doesn't provide monaco
@@ -326,6 +327,9 @@ const isShowModalNewDiagram = ref(false)
 const toastComponent = ref(null)
 const activeTab = ref(-1) // to switch active tab pane
 const config = inject('config', {})
+const modelerRoot = ref(null)
+// The help texts of the properties panels link to the Camunda 7 manual
+useCibSevenManualLinks(modelerRoot)
 
 onMounted(async () => {
 	// Templates are now loaded by the parent AppContainer component
