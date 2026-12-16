@@ -14,14 +14,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { CIB_SEVEN_MANUAL, toCibSevenManual } from './cibSevenManual.js'
 
 /**
- * Documentation link per lint rule, keyed by the rule name the lint panel shows.
- * A rule mapped to null shows its name without a link; unlisted rules keep their own link.
+ * Documentation link per lint rule, keyed by the rule name the lint panel shows, for pages
+ * that are not at the same path in the CIB seven manual. A rule mapped to null shows its
+ * name without a link. Unlisted rules keep their own link, moved from the Camunda 7 manual
+ * to the CIB seven manual like the help links of the properties panels.
  */
 export const LINT_DOCUMENTATION_URLS = {
-	'camunda-compat/history-time-to-live':
-		'https://docs.cibseven.org/manual/latest/user-guide/process-engine/history/history-time-to-live/'
+	'camunda-compat/history-time-to-live': `${CIB_SEVEN_MANUAL}/user-guide/process-engine/history/history-time-to-live/`
 }
 
 const PLUGIN_PREFIX = 'bpmnlint-plugin-'
@@ -32,9 +34,16 @@ function ruleDisplayName(pkg, ruleName) {
 	return `${plugin}/${ruleName}`
 }
 
+function documentationUrl(rule, name, urls) {
+	if (Object.hasOwn(urls, name)) return urls[name]
+	const own = rule.meta?.documentation?.url
+	return typeof own === 'string' ? toCibSevenManual(own) : own
+}
+
 /**
- * Returns a copy of a bpmnlint bundle ({ config, resolver }) whose resolved rules
- * link to the documentation in `urls`. The bundle itself is not changed.
+ * Returns a copy of a bpmnlint bundle ({ config, resolver }) whose resolved rules link to
+ * the documentation in `urls`, or to their own page in the CIB seven manual. The bundle
+ * itself is not changed.
  */
 export function withDocumentationUrls(bundle, urls = LINT_DOCUMENTATION_URLS) {
 	const { resolver } = bundle
@@ -44,15 +53,17 @@ export function withDocumentationUrls(bundle, urls = LINT_DOCUMENTATION_URLS) {
 			resolveConfig: (...args) => resolver.resolveConfig(...args),
 			resolveRule(pkg, ruleName) {
 				const factory = resolver.resolveRule(pkg, ruleName)
+				if (!factory) return factory
 				const name = ruleDisplayName(pkg, ruleName)
-				if (!factory || !Object.hasOwn(urls, name)) return factory
 				return config => {
 					const rule = factory(config)
+					const url = documentationUrl(rule, name, urls)
+					if (url === rule.meta?.documentation?.url) return rule
 					return {
 						...rule,
 						meta: {
 							...rule.meta,
-							documentation: { ...rule.meta?.documentation, url: urls[name] }
+							documentation: { ...rule.meta?.documentation, url }
 						}
 					}
 				}

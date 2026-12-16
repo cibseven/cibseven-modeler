@@ -17,7 +17,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { mount } from '@vue/test-utils'
-import { CIB_SEVEN_MANUAL, toCibSevenManual, linkToCibSevenManual, useCibSevenManualLinks } from '../../composables/useCibSevenManualLinks.js'
+import { linkToCibSevenManual, useCibSevenManualLinks } from '../../composables/useCibSevenManualLinks.js'
+import { CIB_SEVEN_MANUAL } from '../../utils/cibSevenManual.js'
 
 const CAMUNDA = 'https://docs.camunda.org/manual/latest'
 const TIMER = '/reference/bpmn20/events/timer-events/#time-cycle'
@@ -37,40 +38,6 @@ const panel = html => element(html, 'bio-properties-panel')
 const hrefOf = (root, selector = 'a') => root.querySelector(selector).getAttribute('href')
 
 describe('useCibSevenManualLinks', () => {
-
-	describe('toCibSevenManual', () => {
-
-		it.each([TIMER, VARIABLE_EVENTS, HISTORY])('moves %s to the same page of the CIB seven manual', path => {
-			expect(toCibSevenManual(`${CAMUNDA}${path}`)).toBe(`${CIB_SEVEN_MANUAL}${path}`)
-		})
-
-		it.each([
-			['http', `http://docs.camunda.org/manual/latest${HISTORY}`],
-			['no protocol', `//docs.camunda.org/manual/latest${HISTORY}`],
-			['upper case', `https://DOCS.Camunda.org/manual/latest${HISTORY}`],
-			['the development version', `https://docs.camunda.org/manual/develop${HISTORY}`],
-		])('also moves a link with %s', (_, href) => {
-			expect(toCibSevenManual(href)).toBe(`${CIB_SEVEN_MANUAL}${HISTORY}`)
-		})
-
-		it('moves the start page of the manual, with or without a slash', () => {
-			expect(toCibSevenManual('https://docs.camunda.org/manual/latest')).toBe(`${CIB_SEVEN_MANUAL}/`)
-			expect(toCibSevenManual('https://docs.camunda.org/manual/latest/')).toBe(`${CIB_SEVEN_MANUAL}/`)
-			expect(toCibSevenManual('https://docs.camunda.org/manual/latest#top')).toBe(`${CIB_SEVEN_MANUAL}#top`)
-		})
-
-		it.each([
-			['another site', 'https://github.com/bpmn-io/bpmnlint/blob/main/docs/rules/end-event-required.md'],
-			['the CIB seven manual', `${CIB_SEVEN_MANUAL}${HISTORY}`],
-			['the Camunda 8 docs', 'https://docs.camunda.io/docs/components/modeler/feel/builtin-functions/'],
-			['a fixed version of the Camunda 7 manual', `https://docs.camunda.org/manual/7.20${HISTORY}`],
-			['a page of docs.camunda.org outside the manual', 'https://docs.camunda.org/get-started/'],
-			['a manual whose name only starts with latest', 'https://docs.camunda.org/manual/latest-beta/'],
-			['a page that only mentions the manual further on', `https://example.org/?u=${CAMUNDA}${HISTORY}`],
-		])('leaves a link to %s as it is', (_, href) => {
-			expect(toCibSevenManual(href)).toBe(href)
-		})
-	})
 
 	describe('linkToCibSevenManual', () => {
 		let root

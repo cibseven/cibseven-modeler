@@ -15,22 +15,12 @@
  * limitations under the License.
  */
 import { onMounted, onUnmounted } from 'vue'
-
-// The CIB seven manual keeps the paths of the Camunda 7 manual, so only the site changes.
-// Pages of a fixed Camunda version (/manual/7.20/) are left alone: CIB seven versions differ.
-const CAMUNDA_MANUAL = /^(?:https?:)?\/\/docs\.camunda\.org\/manual\/(?:latest|develop)(?=[/?#]|$)/i
-
-export const CIB_SEVEN_MANUAL = 'https://docs.cibseven.org/manual/latest'
+import { toCibSevenManual } from '../utils/cibSevenManual.js'
 
 // The help texts and tooltips of the BPMN, DMN and form properties panels
 const PROPERTIES_PANEL = '.bio-properties-panel'
 // Parts that change often and never hold help links: the diagram canvas and the XML editor
 const SKIPPED = '.djs-container, .monaco-editor'
-
-export function toCibSevenManual(href) {
-	const target = href.replace(CAMUNDA_MANUAL, CIB_SEVEN_MANUAL)
-	return target === CIB_SEVEN_MANUAL ? `${target}/` : target
-}
 
 function rewriteLink(link) {
 	const href = link.getAttribute('href')

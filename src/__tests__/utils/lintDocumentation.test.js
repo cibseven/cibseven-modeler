@@ -114,11 +114,40 @@ describe('lintDocumentation', () => {
 			expect(rule.meta.documentation.url).toBe('b-docs')
 		})
 
-		it('leaves a rule without an override untouched', () => {
-			const factory = () => ({ meta: { documentation: { url: 'own' } } })
-			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint/rule-c': factory }), { 'rule-d': 'other' })
+		it.each([
+			['another site', 'https://github.com/bpmn-io/bpmnlint/blob/main/docs/rules/rule-c.md'],
+			['the Camunda 8 docs', 'https://docs.camunda.io/docs/components/modeler/bpmn/'],
+			['a fixed version of the Camunda 7 manual', 'https://docs.camunda.org/manual/7.20/user-guide/'],
+		])('leaves a rule without an override that links to %s untouched', (_, url) => {
+			const ruleC = { meta: { documentation: { url } }, check: () => {} }
+			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint/rule-c': () => ruleC }), { 'rule-d': 'other' })
 
-			expect(wrapped.resolver.resolveRule('bpmnlint', 'rule-c')).toBe(factory)
+			expect(wrapped.resolver.resolveRule('bpmnlint', 'rule-c')()).toBe(ruleC)
+		})
+
+		it('moves the own link of a rule without an override from the Camunda 7 manual to the CIB seven manual', () => {
+			const check = () => {}
+			const factory = () => ({ meta: { documentation: { url: 'https://docs.camunda.org/manual/latest/reference/bpmn20/events/timer-events/', title: 'Timers' }, type: 'x' }, check })
+			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint-plugin-camunda-compat/timer': factory }), {})
+
+			expect(wrapped.resolver.resolveRule('bpmnlint-plugin-camunda-compat', 'timer')()).toEqual({
+				meta: { documentation: { url: 'https://docs.cibseven.org/manual/latest/reference/bpmn20/events/timer-events/', title: 'Timers' }, type: 'x' },
+				check
+			})
+		})
+
+		it('prefers the map over moving the own link of a rule', () => {
+			const factory = () => ({ meta: { documentation: { url: 'https://docs.camunda.org/manual/latest/modeler/page/' } } })
+			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint-plugin-acme/rule-g': factory }), { 'acme/rule-g': 'mapped' })
+
+			expect(wrapped.resolver.resolveRule('bpmnlint-plugin-acme', 'rule-g')().meta.documentation.url).toBe('mapped')
+		})
+
+		it('leaves a rule without any link untouched', () => {
+			const ruleH = { check: () => {} }
+			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint/rule-h': () => ruleH }), {})
+
+			expect(wrapped.resolver.resolveRule('bpmnlint', 'rule-h')()).toBe(ruleH)
 		})
 
 		it('removes the link of a rule mapped to null, so the panel shows its name as plain text', () => {
@@ -132,10 +161,10 @@ describe('lintDocumentation', () => {
 		})
 
 		it('does not mistake an inherited object key for a mapped rule', () => {
-			const factory = () => ({ meta: {} })
-			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint/toString': factory }), {})
+			const rule = { meta: {} }
+			const wrapped = withDocumentationUrls(fakeBundle({ 'bpmnlint/toString': () => rule }), {})
 
-			expect(wrapped.resolver.resolveRule('bpmnlint', 'toString')).toBe(factory)
+			expect(wrapped.resolver.resolveRule('bpmnlint', 'toString')()).toBe(rule)
 		})
 
 		it('passes an unknown rule and configs through to the wrapped resolver', () => {
