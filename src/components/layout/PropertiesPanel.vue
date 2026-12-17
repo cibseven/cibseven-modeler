@@ -138,13 +138,18 @@ const _restorePropertiesPanelWidth = () => {
     width.value = props.minWidth
 }
 
+/** Opens the panel if the user collapsed it. */
+const _expand = () => {
+    if (collapsed.value) toggleCollapsed()
+}
+
 const _resetPropertiesPanelWidth = () => {
     collapsed.value = false
     storedWidth = null
     width.value = 0
 }
 
-defineExpose({ _changeWidth, _restorePropertiesPanelWidth, _resetPropertiesPanelWidth, propertiesPanelEl })
+defineExpose({ _changeWidth, _restorePropertiesPanelWidth, _resetPropertiesPanelWidth, _expand, propertiesPanelEl })
 </script>
 
 <style scoped>

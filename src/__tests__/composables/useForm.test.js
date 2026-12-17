@@ -404,3 +404,21 @@ describe('useForm read-only dragging', () => {
     expect(drake.cancel).toHaveBeenCalledWith(true)
   })
 })
+
+describe('useForm unchanged updates', () => {
+  /** Leaving an empty "Default value" clears what is not set: the editor must not see a change. */
+  it('skips a field edit that clears an unset property', async () => {
+    const execute = vi.fn()
+    const commandStack = { execute, canExecute: vi.fn(() => true) }
+    mockFormEditor.instance.get.mockImplementation(name => name === 'commandStack' ? commandStack : { detach: vi.fn() })
+    const { initializeFormEditor } = withSetup()
+    await initializeFormEditor()
+
+    commandStack.execute('formField.edit', { formField: { id: 'F1' }, properties: { defaultValue: undefined } })
+    commandStack.execute('formField.edit', { formField: { id: 'F1' }, properties: { defaultValue: 'x' } })
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(execute).toHaveBeenCalledWith('formField.edit', { formField: { id: 'F1' }, properties: { defaultValue: 'x' } })
+    mockFormEditor.instance.get.mockImplementation(() => ({ detach: vi.fn() }))
+  })
+})

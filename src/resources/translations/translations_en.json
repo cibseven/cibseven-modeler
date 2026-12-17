@@ -133,6 +133,7 @@
 		"body": "The diagram was saved, but the edit lock could not be created. Others may edit it at the same time."
 	},
 	"ttlFieldRequired": "This field is required for deployment",
+	"lintProblemsLabel": "Problems with this element",
 	"buttons": {
 		"accept": "Accept",
 		"rename": "Rename",

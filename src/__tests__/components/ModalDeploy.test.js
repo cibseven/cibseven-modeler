@@ -68,12 +68,13 @@ const FORM_CONTENT = { id: 'invoice-form', components: [], schemaVersion: 4 }
 
 // --- helpers ---
 
-function mountModal({ type = 'bpmn-c7', diagram = BPMN_NO_REF, folderId = null, isSaved = false } = {}) {
+function mountModal({ type = 'bpmn-c7', diagram = BPMN_NO_REF, folderId = null, isSaved = false, canShowProblem } = {}) {
     return mount(ModalDeploy, {
         props: {
             diagram,
             showModal: false,
             tabNavList: { type, id: 'tab-1', name: 'My Process', folderId, isSaved },
+            canShowProblem,
         },
         global: { mocks: { $t: k => k } },
     })
@@ -556,6 +557,154 @@ describe('ModalDeploy — deploy and start', () => {
             { isSuccess: false, toastText: 'toastDeployErrorDeploy', bodyTextAlt: 'ENGINE-09005 Could not parse BPMN process' },
         ])
         expect(deployButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    describe('a model the engine refused for one of its elements', () => {
+        const refusal = (resource, mainElementId) => ({ response: { data: { type: 'SystemException', params: [JSON.stringify({
+            type: 'ParseException',
+            message: 'ENGINE-09005 Could not parse BPMN process.',
+            details: { [resource]: { errors: [{ message: "One of the attributes 'class', 'delegateExpression', 'type', or 'expression' is mandatory on serviceTask.", mainElementId }], warnings: [] } }
+        })] } } })
+        const hide = wrapper => wrapper.find('.modal').element.dispatchEvent(new Event('hidden.bs.modal'))
+
+        it('closes the dialog and, once it is hidden, has the modeler show the element', async () => {
+            deployProcess.mockRejectedValue(refusal('collab.bpmn', 'order'))
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+
+            expect(close).toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+            hide(wrapper)
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: null }]])
+            expect(toasts(wrapper)[0].toastText).toBe('toastDeployErrorDeploy')
+        })
+
+        it('stays open when the element is in another resource of the deployment', async () => {
+            deployProcess.mockRejectedValue(refusal('other.bpmn', 'order'))
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+            hide(wrapper)
+
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+        })
+
+        it('finds the process for the webclient\'s own error about a missing history time to live', async () => {
+            deployProcess.mockRejectedValue({ response: { status: 500, data: { type: 'InvalidValueHistoryTimeToLive', params: ['A history time to live is required'] } } })
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+            hide(wrapper)
+
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: 'historyTimeToLive' }]])
+        })
+
+        it('stays open when the diagram has none of the elements the engine names, such as a signal', async () => {
+            deployProcess.mockRejectedValue(refusal('collab.bpmn', 'Signal_1'))
+            const canShowProblem = vi.fn(() => false)
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION, canShowProblem })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+
+            expect(canShowProblem).toHaveBeenCalledWith('tab-1', { elementIds: ['Signal_1'], field: null })
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+        })
+
+        it('stays open when the modeler cannot show the element, as while its XML editor is shown', async () => {
+            deployProcess.mockRejectedValue(refusal('collab.bpmn', 'order'))
+            const canShowProblem = vi.fn(() => false)
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION, canShowProblem })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+            hide(wrapper)
+
+            expect(canShowProblem).toHaveBeenCalledWith('tab-1', { elementIds: ['order'], field: null })
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+        })
+
+        it('shows the element right away when the user closed the dialog while the request ran', async () => {
+            let refuse
+            deployProcess.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            wrapper.find('.modal').element.dispatchEvent(new Event('hide.bs.modal'))
+            refuse(refusal('collab.bpmn', 'order'))
+            await flushPromises()
+
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: null }]])
+            // and no listener is left behind for the next time the dialog closes
+            hide(wrapper)
+            expect(wrapper.emitted('showDeployProblem')).toHaveLength(1)
+        })
+
+        it('leaves the dialog alone when it was opened again for another model meanwhile', async () => {
+            let refuse
+            deployProcess.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            wrapper.find('.modal').element.dispatchEvent(new Event('hide.bs.modal'))
+            await wrapper.setProps({ showModal: false, tabNavList: { type: 'bpmn-c7', id: 'tab-2', name: 'Other', folderId: null, isSaved: false } })
+            await openModal(wrapper)
+            refuse(refusal('collab.bpmn', 'order'))
+            await flushPromises()
+            hide(wrapper)
+
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+        })
+
+        it('looks for the process in the model as it was deployed, not as it is edited since', async () => {
+            let refuse
+            deployProcess.mockReturnValue(new Promise((_, reject) => { refuse = reject }))
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
+            await openModal(wrapper)
+
+            await deployButton(wrapper).trigger('click')
+            await wrapper.setProps({ diagram: BPMN_NO_REF })
+            refuse({ response: { status: 500, data: { type: 'InvalidValueHistoryTimeToLive', params: ['A history time to live is required'] } } })
+            await flushPromises()
+            hide(wrapper)
+
+            expect(deployProcess.mock.calls[0]).toContain(BPMN_COLLABORATION)
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: 'historyTimeToLive' }]])
+        })
+
+        it('shows nothing for a form', async () => {
+            deployProcess.mockRejectedValue(refusal('collab.form', 'order'))
+            const wrapper = mountModal({ type: 'form', diagram: '{"id":"collab","components":[]}' })
+            await openModal(wrapper)
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+            hide(wrapper)
+
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
+        })
     })
 
     it('says the login entered was not accepted, rather than the user name the refusal carries', async () => {

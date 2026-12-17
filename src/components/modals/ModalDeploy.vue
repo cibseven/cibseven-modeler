@@ -290,19 +290,23 @@ import { useI18n } from 'vue-i18n'
 import { getProcessKeyFromBpmn, getTagValueFromXml, formatFileSize, getFormRefsFromBpmn, getStartableProcesses, getSessionToken } from '../../utils.js'
 import { isHttpOrHttpsUrl } from '../../utils/regexUtils'
 import { errorReason } from '../../utils/toast.js'
+import { deployProblem } from '../../utils/problemNavigation.js'
 import { DEPLOY_STORAGE_KEYS } from '../../constants/diagramTypes'
 
 const closeButton = ref(null)
 const props = defineProps({
 	diagram: String,
 	showModal: Boolean,
-	tabNavList: Object
+	tabNavList: Object,
+	/** Whether the modeler of a tab can show a problem of the deployment now; by tab id. */
+	canShowProblem: Function
 })
 const emit = defineEmits([
 	'toggleModal',
 	'showToastMessage',
 	'addErrorMessageToConsole',
-	'showConsoleNotification'
+	'showConsoleNotification',
+	'showDeployProblem'
 ])
 
 const { t } = useI18n()
@@ -351,6 +355,7 @@ const token = ref('')
 // Other
 let modalBootstrap = null
 const modalDeploy = ref(null)
+let dialogOpen = false
 const deploying = ref(false)
 // The deployment name is free text and a collaboration id is no process key: start by a process id
 const startableProcesses = ref([])
@@ -402,6 +407,8 @@ onMounted(() => {
 	if (!modalDeploy.value) return
 
 	modalBootstrap = new bootstrap.Modal(modalDeploy.value)
+	// Every way of closing: the buttons, Escape and the backdrop
+	modalDeploy.value.addEventListener('hide.bs.modal', () => { dialogOpen = false })
 
 	// Initialize all tooltips inside the modal
 	const tooltipTriggerList = [].slice.call(
@@ -490,9 +497,25 @@ const _refusedLogin = settings => settings.credentialsEntered ? t('deployForm.lo
 
 const _closeModal = () => closeButton.value.click() // simulates on button close clicked to avoid bug that backdrops stays visible
 
+/**
+ * The engine refused the model and names the element at fault: a new try needs a changed model, so
+ * the dialog closes and the modeler shows the element. Only once the dialog is hidden, as it keeps
+ * the focus inside until then.
+ */
+const _showDeployProblem = (settings, error, resourceName) => {
+	const problem = deployProblem(error, resourceName, settings.diagram)
+	if (!problem || props.canShowProblem?.(settings.tabId, problem) === false) return
+	const show = () => emit('showDeployProblem', settings.tabId, problem)
+	if (!dialogOpen) return show() // closed while the request ran
+	if (deployingTabId.value !== settings.tabId) return // open again, for another model
+	modalDeploy.value.addEventListener('hidden.bs.modal', show, { once: true })
+	_closeModal()
+}
+
 /** What the dialog says at the click: the dialog stays editable while the requests run. */
 const _settingsAtClick = () => ({
 	tabId: deployingTabId.value ?? props.tabNavList.id,
+	diagram: props.diagram,
 	selectedAuth: selected.value,
 	credentialsEntered: usesEnteredCredentials.value,
 	auth: [_getAuthType(), _getToken(), _getUsername(), _getPassword()],
@@ -523,12 +546,13 @@ const _deploy = async settings => {
 			...settings.auth,
 			settings.deploymentName,
 			settings.customEndpoint,
-			settings.tenantID, props.diagram, settings.useCustomEndpoint, type,
+			settings.tenantID, settings.diagram, settings.useCustomEndpoint, type,
 			additionalDeploymentResources.value
 		)
 	} catch (error) {
 		console.warn('Error deploying process:', error)
 		_reportError(settings, 'toastDeployErrorDeploy', error)
+		if (type === 'bpmn') _showDeployProblem(settings, error, mainResourceName)
 		return null
 	}
 	_saveDeployValuesLocalStorage(settings.selectedAuth, settings.customEndpoint, settings.useCustomEndpoint)
@@ -710,6 +734,7 @@ const _showModalComp = () => {
 	keyUsedElsewhere.value = false
 	_readStartableProcesses()
 	modalBootstrap.show()
+	dialogOpen = true
 	const current = ++opening
 	_autoAddReferencedForms(current)
 	_checkKeyInUse(current)

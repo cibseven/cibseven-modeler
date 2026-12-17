@@ -153,6 +153,7 @@ import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
 
 import { debounce } from 'min-dash'
 import { guardCommandStack, guardFieldEditing } from '../../utils/readOnly.js'
+import { skipUnchangedUpdates } from '../../utils/unchangedUpdates.js'
 
 //import bpmn modules
 import BpmnModeler from 'bpmn-js/lib/Modeler'
@@ -167,6 +168,7 @@ import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
 import linterConfig from '../../../linterConfig'
 import { withDocumentationUrls } from '../../utils/lintDocumentation.js'
+import { installLintProblemNavigation, showElementProblem, findProblemElement } from '../../utils/problemNavigation.js'
 
 import camundaPlatformBehaviors from 'camunda-bpmn-js-behaviors/lib/camunda-platform'
 
@@ -364,6 +366,7 @@ provide('loadVersionHook', async (xml, version) => {
 let typeOfDiagram = null //'bpmn-c7','dmn'
 
 let stopFieldGuard = null
+let stopLintNavigation = null
 
 onMounted(async () => {
 	stopFieldGuard = guardFieldEditing(containerModeler.value, () => props.readOnly)
@@ -387,6 +390,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	autosave.cancel()
 	stopFieldGuard?.()
+	stopLintNavigation?.()
 	window.removeEventListener('resize', updateParentWidth, true)
 	window.removeEventListener('resize', updateParentHeight, true)
 	document.removeEventListener('fullscreenchange', onFullscreenChange)
@@ -417,6 +421,7 @@ watch(() => props.isActiveTab, async newValue => { // when the xml changes to no
 		propertiesPanelComponent.value.attachTo(propertyPanel.value)
 		await nextTick()
 		emit('resizeTabNav', resizableDiv.value._changeWidth())		
+		_showPendingProblem()
 	}
 	else propertiesPanelComponent.value.detach()
 })
@@ -477,6 +482,7 @@ const initializeModeler = async () => {
 	}
 	emit('setTypeOfDiagramForModeler', typeOfDiagram, props.tabElementIndex)
 	guardCommandStack(bpmnModeler.get('commandStack'), () => props.readOnly)
+	skipUnchangedUpdates(bpmnModeler.get('commandStack'))
 
 	bpmnModeler.on('element.click', e => {
 		_setMonacoEditorToDiv(e, divScriptTaskID)
@@ -539,6 +545,7 @@ const initializeModeler = async () => {
 	if (bpmnModelerInitHook) bpmnModelerInitHook(bpmnModeler, { togglePropertiesPanel, containerModeler })
 
 	propertiesPanelComponent.value = bpmnModeler.get('propertiesPanel')
+	stopLintNavigation = installLintProblemNavigation(bpmnModeler, showProblem, () => translateValue('lintProblemsLabel'))
 	_setupDiagramFunctions()
 	customizedModalElementTemplatesData(bpmnModeler, containerModeler, elementTemplatesModal)
 	_setupTTLMonitoring()
@@ -765,6 +772,43 @@ const togglePropertiesPanel = value => {
 	}
 	propertiesPanelComponent.value.attachTo(propertyPanel.value)
 	resizableDiv.value._restorePropertiesPanelWidth()
+}
+
+/**
+ * Whether a problem can be shown: not while the XML editor is shown instead of the diagram, and,
+ * given a problem, only if the diagram has one of its elements.
+ */
+const canShowProblem = problem => isVisiblePropertyPanel.value && (!problem || !!findProblemElement(bpmnModeler, problem))
+
+// A problem of this tab that arrived while another tab was shown, such as a refused deployment
+let pendingProblem = null
+
+/**
+ * Takes the user to a problem (`{ elementIds?, elementId?, ownerId?, field? }`): the element is
+ * selected, and the properties panel is opened on it, on the field if the problem names one. In a
+ * tab that is not shown, this waits until the user comes back to it.
+ */
+const showProblem = problem => {
+	if (!props.isActiveTab) {
+		pendingProblem = problem
+		return
+	}
+	const element = showElementProblem(bpmnModeler, problem, {
+		openPanel: () => {
+			if (!canShowProblem()) return false
+			resizableDiv.value?._expand?.()
+			if (props.activePropertiesTab !== 'properties') props.chatOnTabChange?.('properties')
+		},
+		panelContainer: propertyPanel.value,
+	})
+	// A click on the shape sets up the script editor, a selection does not
+	if (element) _setMonacoEditorToDiv({ element }, divScriptTaskID)
+}
+
+const _showPendingProblem = () => {
+	const problem = pendingProblem
+	pendingProblem = null
+	if (problem) showProblem(problem)
 }
 
 const handleListSelection = (item) => {
@@ -1003,6 +1047,8 @@ defineExpose({
 	toggleConsole,
 	addLineWithErrorToConsole,
 	togglePropertiesPanel,
+	showProblem,
+	canShowProblem,
 	isConsolePanelShowing,
 	isConsoleOpen,
 	_saveXmlAfterUpdate,
@@ -1266,6 +1312,29 @@ defineExpose({
 	align-items: center;
 	justify-content: center;
 	margin-top: 0;
+}
+
+/* The problems of an element open on keyboard focus too, and each one leads to the element */
+.bjs-container .bjsl-overlay:focus-within {
+	z-index: 1000;
+}
+
+.bjs-container .bjsl-overlay:focus-within .bjsl-dropdown {
+	display: block;
+}
+
+.bjs-container .bjsl-issues .bjsl-goto {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.bjs-container .bjsl-issues .bjsl-goto:hover {
+	text-decoration: underline;
 }
 
 /* Style the linting button when inactive */

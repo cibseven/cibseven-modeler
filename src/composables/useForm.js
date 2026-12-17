@@ -21,6 +21,7 @@ import { saveForm, updateForm } from'../services/formService.js'
 import useDiagramSave from './useDiagramSave.js'
 import useAutosave from './useAutosave.js'
 import { guardCommandStack, readOnlyDraggingModule } from '../utils/readOnly.js'
+import { skipUnchangedUpdates } from '../utils/unchangedUpdates.js'
 import { isStoredVersion as isStoredIn } from '../utils/unsavedChanges.js'
 
 export default function useForm(props, emit, canvas, propertyPanel) {
@@ -81,6 +82,7 @@ export default function useForm(props, emit, canvas, propertyPanel) {
         emit('updateIsButtonDisabled', false, props.tabElementIndex)
         propertiesPanelComponent.value = formEditor.value.get('propertiesPanel')
         guardCommandStack(formEditor.value.get('commandStack', false), () => props.readOnly)
+        skipUnchangedUpdates(formEditor.value.get('commandStack', false))
 
         // Returns nothing, not even a promise: the event bus stops propagating on a return
         // value, and the properties panel subscribes behind this listener.

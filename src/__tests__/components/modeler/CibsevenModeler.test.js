@@ -36,7 +36,7 @@ const processServiceMocks = vi.hoisted(() => ({ fetchProcessByKey: vi.fn(), keyE
 
 const folderServiceMocks = vi.hoisted(() => ({ fetchUserFolder: vi.fn() }))
 
-const modelerStubMocks = vi.hoisted(() => ({ _validate: vi.fn(), _saveXmlAfterUpdate: vi.fn() }))
+const modelerStubMocks = vi.hoisted(() => ({ _validate: vi.fn(), _saveXmlAfterUpdate: vi.fn(), showProblem: vi.fn(), canShowProblem: vi.fn(() => true) }))
 
 const modelerStub = vi.hoisted(() => (name, cls) => ({
   name,
@@ -46,6 +46,8 @@ const modelerStub = vi.hoisted(() => (name, cls) => ({
   methods: {
     _validate: (...args) => modelerStubMocks._validate(...args),
     _saveXmlAfterUpdate: (...args) => modelerStubMocks._saveXmlAfterUpdate(...args),
+    showProblem: (...args) => modelerStubMocks.showProblem(...args),
+    canShowProblem: problem => modelerStubMocks.canShowProblem(problem),
   },
 }))
 
@@ -197,7 +199,7 @@ vi.mock('../../../components/ActionButtonsList.vue', () => ({
 vi.mock('../../../components/modals/ModalNewDiagram.vue', () => ({
   default: { template: '<div />', methods: { _toggleModalNewDiagram: (...args) => newDiagramMocks.toggle(...args) } },
 }))
-vi.mock('../../../components/modals/ModalDeploy.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../../../components/modals/ModalDeploy.vue', () => ({ default: { name: 'ModalDeploy', props: ['canShowProblem'], template: '<div />' } }))
 vi.mock('../../../components/messages/ToastMessage.vue', () => ({
   default: { name: 'ToastMessage', props: ['headerText'], template: '<div class="toast-stub" />', methods: { _showToastTimeOut: (...args) => toastMocks.show(...args) } },
 }))
@@ -304,6 +306,43 @@ describe('CibsevenModeler', () => {
       wrapper.vm.activeTab = 0
       await flushPromises()
       expect(wrapper.find('.bpmn-modeler-stub').exists()).toBe(true)
+    })
+
+    it('has the modeler of the deployed tab show the element the engine refused', async () => {
+      tabManagerState.tabNavList.value = [
+        { id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', isPropertyPanelVisible: true, isModelerVisible: false },
+      ]
+      tabManagerState.tabNavListXml.value = ['<bpmn/>']
+      const wrapper = mountCibsevenModeler()
+      await flushPromises()
+      wrapper.vm.activeTab = 0
+      await flushPromises()
+
+      const problem = { elementId: 'Process_1', field: 'historyTimeToLive' }
+      wrapper.findComponent({ name: 'ModalDeploy' }).vm.$emit('show-deploy-problem', 'p1', problem)
+      expect(modelerStubMocks.showProblem).toHaveBeenCalledWith(problem)
+
+      modelerStubMocks.showProblem.mockClear()
+      wrapper.findComponent({ name: 'ModalDeploy' }).vm.$emit('show-deploy-problem', 'closed-tab', problem)
+      expect(modelerStubMocks.showProblem).not.toHaveBeenCalled()
+    })
+
+    it('tells the dialog whether the modeler of the deployed tab can show a problem now', async () => {
+      tabManagerState.tabNavList.value = [
+        { id: 'p1', key: 'k1', name: 'BPMN', type: 'bpmn-c7', isPropertyPanelVisible: true, isModelerVisible: false },
+      ]
+      tabManagerState.tabNavListXml.value = ['<bpmn/>']
+      const wrapper = mountCibsevenModeler()
+      await flushPromises()
+      wrapper.vm.activeTab = 0
+      await flushPromises()
+      const canShowProblem = wrapper.findComponent({ name: 'ModalDeploy' }).props('canShowProblem')
+
+      expect(canShowProblem('p1', { elementIds: ['Task_1'] })).toBe(true)
+      expect(modelerStubMocks.canShowProblem).toHaveBeenLastCalledWith({ elementIds: ['Task_1'] })
+      modelerStubMocks.canShowProblem.mockReturnValueOnce(false)
+      expect(canShowProblem('p1')).toBe(false)
+      expect(canShowProblem('closed-tab')).toBe(false)
     })
 
     /** The tab knows what it holds; the XML from the editor may be half typed. */
