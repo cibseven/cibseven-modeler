@@ -153,6 +153,7 @@ import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
 
 import { debounce } from 'min-dash'
 import { guardCommandStack, guardFieldEditing } from '../../utils/readOnly.js'
+import { skipUnchangedUpdates } from '../../utils/unchangedUpdates.js'
 
 //import bpmn modules
 import BpmnModeler from 'bpmn-js/lib/Modeler'
@@ -480,6 +481,7 @@ const initializeModeler = async () => {
 	}
 	emit('setTypeOfDiagramForModeler', typeOfDiagram, props.tabElementIndex)
 	guardCommandStack(bpmnModeler.get('commandStack'), () => props.readOnly)
+	skipUnchangedUpdates(bpmnModeler.get('commandStack'))
 
 	bpmnModeler.on('element.click', e => {
 		_setMonacoEditorToDiv(e, divScriptTaskID)
