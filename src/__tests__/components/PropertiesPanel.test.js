@@ -142,6 +142,26 @@ describe('PropertiesPanel collapse/expand toggle', () => {
         expect(content.isVisible()).toBe(true)
     })
 
+    it('_expand opens a collapsed panel at its former width', async () => {
+        const btn = wrapper.find('.panel-toggle-strip')
+        await btn.trigger('click') // collapse
+
+        wrapper.vm._expand()
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.find('.d-flex.flex-column.flex-grow-1').isVisible()).toBe(true)
+        expect(btn.attributes('aria-expanded')).toBe('true')
+        const emitted = wrapper.emitted('changeWidth') ?? []
+        expect(emitted.at(-1)[0]).toBe(1000 - 300)
+    })
+
+    it('_expand leaves an open panel as it is', async () => {
+        wrapper.vm._expand()
+        await wrapper.vm.$nextTick()
+
+        expect(wrapper.find('.panel-toggle-strip').attributes('aria-expanded')).toBe('true')
+    })
+
     it('_resetPropertiesPanelWidth resets collapsed state', async () => {
         const btn = wrapper.find('.panel-toggle-strip')
         await btn.trigger('click') // collapse

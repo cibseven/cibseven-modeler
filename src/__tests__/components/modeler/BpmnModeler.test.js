@@ -78,6 +78,12 @@ const modelerMocks = vi.hoisted(() => ({
   isConsoleOpen: { value: false },
 }))
 
+const navigationMocks = vi.hoisted(() => ({
+  stop: vi.fn(),
+  installLintProblemNavigation: vi.fn(),
+  showElementProblem: vi.fn(() => true),
+}))
+
 const panelMocks = vi.hoisted(() => ({
   updateParentHeight: vi.fn(),
   updateParentWidth: vi.fn(),
@@ -127,6 +133,11 @@ vi.mock('../../../composables/useAutosave.js', async importOriginal => {
   const { spyOnAutosave } = await import('../../helpers/loadVersionHookTests.js')
   return spyOnAutosave(await importOriginal(), autosaveMocks)
 })
+vi.mock('../../../utils/problemNavigation.js', async importOriginal => ({
+  ...await importOriginal(),
+  installLintProblemNavigation: navigationMocks.installLintProblemNavigation,
+  showElementProblem: navigationMocks.showElementProblem,
+}))
 vi.mock('../../../composables/useModeler.js', () => ({
   default: () => modelerMocks,
 }))
@@ -149,6 +160,7 @@ vi.mock('../../../composables/useMonacoEditor.js', () => ({
 import BpmnModeler from '../../../components/modeler/BpmnModeler.vue'
 import bpmnModelerSource from '../../../components/modeler/BpmnModeler.vue?raw'
 import { getPlugin } from '../../../plugins/pluginsConfig'
+import { translateValue } from '../../../i18n.js'
 import { defaultTabElement } from '../../helpers/modelerTestUtils.js'
 import { describeLoadVersionHook } from '../../helpers/loadVersionHookTests.js'
 
@@ -163,7 +175,7 @@ const layoutStubs = {
   PropertiesPanel: {
     name: 'PropertiesPanel',
     template: '<div class="properties-panel-stub" />',
-    methods: { _changeWidth: vi.fn(() => 400) },
+    methods: { _changeWidth: vi.fn(() => 400), _expand: vi.fn(), _resetPropertiesPanelWidth: vi.fn() },
   },
   ConsolePanel: { name: 'ConsolePanel', template: '<div class="console-panel-stub" />' },
   MonacoThemeScope: { template: '<div><slot /></div>' },
@@ -206,6 +218,7 @@ describe('BpmnModeler', () => {
     vi.clearAllMocks()
     bpmnInstance.instance.saveXML.mockResolvedValue({ xml: '<bpmn/>' })
     modelerMocks.isConsoleOpen.value = false
+    navigationMocks.installLintProblemNavigation.mockReturnValue(navigationMocks.stop)
   })
 
   describe('rendering', () => {
@@ -388,6 +401,82 @@ describe('BpmnModeler', () => {
 
       expect(listener({ element: { id: 'Task_1', type: 'bpmn:Task', businessObject: { $type: 'bpmn:Task' }, di: { bpmnElement: { $type: 'bpmn:Task' } } } })).toBeUndefined()
       await flushPromises()
+    })
+  })
+
+  describe('going to a problem', () => {
+    it('lets the lint problems lead to their element, and stops on unmount', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+
+      const [modeler, onProblem, getLabel] = navigationMocks.installLintProblemNavigation.mock.calls[0]
+      expect(modeler).toBe(bpmnInstance.instance)
+      translateValue.mockClear()
+      getLabel()
+      expect(translateValue).toHaveBeenCalledWith('lintProblemsLabel')
+
+      onProblem({ elementId: 'Task_1', field: null })
+      expect(navigationMocks.showElementProblem).toHaveBeenCalledWith(bpmnInstance.instance, { elementId: 'Task_1', field: null }, expect.any(Object))
+
+      wrapper.unmount()
+      expect(navigationMocks.stop).toHaveBeenCalled()
+    })
+
+    it('shows a problem of the deployment the same way', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+
+      expect(wrapper.vm.showProblem({ elementId: 'Process_1', field: 'historyTimeToLive' })).toBe(true)
+      expect(navigationMocks.showElementProblem).toHaveBeenCalledWith(bpmnInstance.instance,
+        { elementId: 'Process_1', field: 'historyTimeToLive' },
+        expect.objectContaining({ openPanel: expect.any(Function), moveView: expect.any(Function) }))
+    })
+
+    it('expands a collapsed panel and switches from another panel tab back to the properties', async () => {
+      const chatOnTabChange = vi.fn()
+      const wrapper = mountBpmnModeler({ activePropertiesTab: 'chat', chatOnTabChange })
+      await flushPromises()
+
+      wrapper.vm.showProblem({ elementId: 'Task_1' })
+      navigationMocks.showElementProblem.mock.calls[0][2].openPanel()
+
+      expect(layoutStubs.PropertiesPanel.methods._expand).toHaveBeenCalled()
+      expect(chatOnTabChange).toHaveBeenCalledWith('properties')
+    })
+
+    it('leaves the panel tab alone when the properties are shown', async () => {
+      const chatOnTabChange = vi.fn()
+      const wrapper = mountBpmnModeler({ activePropertiesTab: 'properties', chatOnTabChange })
+      await flushPromises()
+
+      wrapper.vm.showProblem({ elementId: 'Task_1' })
+      navigationMocks.showElementProblem.mock.calls[0][2].openPanel()
+
+      expect(chatOnTabChange).not.toHaveBeenCalled()
+    })
+
+    it('cannot show a problem while the XML editor is shown instead', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+      expect(wrapper.vm.canShowProblem()).toBe(true)
+      wrapper.vm.togglePropertiesPanel(false)
+
+      wrapper.vm.showProblem({ elementId: 'Task_1' })
+
+      expect(wrapper.vm.canShowProblem()).toBe(false)
+      expect(navigationMocks.showElementProblem.mock.calls[0][2].openPanel()).toBe(false)
+      expect(layoutStubs.PropertiesPanel.methods._expand).not.toHaveBeenCalled()
+    })
+
+    it('brings a sequence flow into view by its waypoints', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+
+      wrapper.vm.showProblem({ elementId: 'Flow_1' })
+      bpmnInstance.canvas.viewbox.mockClear()
+      navigationMocks.showElementProblem.mock.calls[0][2].moveView({ waypoints: [{ x: 10, y: 100 }, { x: 90, y: 20 }] })
+
+      expect(bpmnInstance.canvas.viewbox).toHaveBeenCalledWith({ x: 0, y: 10, width: 100, height: 100 })
     })
   })
 

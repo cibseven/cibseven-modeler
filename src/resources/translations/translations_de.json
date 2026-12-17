@@ -133,6 +133,7 @@
     "body": "Das Diagramm wurde gespeichert, aber die Bearbeitungssperre konnte nicht erstellt werden. Andere können es gleichzeitig bearbeiten."
   },
   "ttlFieldRequired": "Dieses Feld ist für die Bereitstellung erforderlich",
+  "lintProblemsLabel": "Probleme mit diesem Element",
   "buttons": {
     "accept": "Ok",
     "rename": "Umbenennen",

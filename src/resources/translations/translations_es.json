@@ -133,6 +133,7 @@
     "body": "El diagrama se guardó, pero no se pudo crear el bloqueo de edición. Otros pueden editarlo al mismo tiempo."
   },
   "ttlFieldRequired": "Este campo es obligatorio para el despliegue",
+  "lintProblemsLabel": "Problemas de este elemento",
   "buttons": {
     "accept": "Aceptar",
     "rename": "Renombrar",

@@ -167,6 +167,7 @@ import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
 import linterConfig from '../../../linterConfig'
 import { withDocumentationUrls } from '../../utils/lintDocumentation.js'
+import { elementCenter, installLintProblemNavigation, showElementProblem } from '../../utils/problemNavigation.js'
 
 import camundaPlatformBehaviors from 'camunda-bpmn-js-behaviors/lib/camunda-platform'
 
@@ -364,6 +365,7 @@ provide('loadVersionHook', async (xml, version) => {
 let typeOfDiagram = null //'bpmn-c7','dmn'
 
 let stopFieldGuard = null
+let stopLintNavigation = null
 
 onMounted(async () => {
 	stopFieldGuard = guardFieldEditing(containerModeler.value, () => props.readOnly)
@@ -387,6 +389,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
 	autosave.cancel()
 	stopFieldGuard?.()
+	stopLintNavigation?.()
 	window.removeEventListener('resize', updateParentWidth, true)
 	window.removeEventListener('resize', updateParentHeight, true)
 	document.removeEventListener('fullscreenchange', onFullscreenChange)
@@ -539,6 +542,7 @@ const initializeModeler = async () => {
 	if (bpmnModelerInitHook) bpmnModelerInitHook(bpmnModeler, { togglePropertiesPanel, containerModeler })
 
 	propertiesPanelComponent.value = bpmnModeler.get('propertiesPanel')
+	stopLintNavigation = installLintProblemNavigation(bpmnModeler, showProblem, () => translateValue('lintProblemsLabel'))
 	_setupDiagramFunctions()
 	customizedModalElementTemplatesData(bpmnModeler, containerModeler, elementTemplatesModal)
 	_setupTTLMonitoring()
@@ -767,6 +771,23 @@ const togglePropertiesPanel = value => {
 	resizableDiv.value._restorePropertiesPanelWidth()
 }
 
+/** Whether a problem can be shown: not while the XML editor is shown instead of the diagram. */
+const canShowProblem = () => isVisiblePropertyPanel.value
+
+/**
+ * Takes the user to a problem (`{ elementId, ownerId?, field? }`): the element is selected, and the
+ * properties panel is opened on it, on the field if the problem names one.
+ */
+const showProblem = problem => showElementProblem(bpmnModeler, problem, {
+	openPanel: () => {
+		if (!canShowProblem()) return false
+		resizableDiv.value?._expand?.()
+		if (props.activePropertiesTab !== 'properties') props.chatOnTabChange?.('properties')
+	},
+	moveView: _moveViewToElement,
+	panelContainer: propertyPanel.value,
+})
+
 const handleListSelection = (item) => {
 	if (item === null) return null
 	if (typeOfSelector.value === 'templates') {
@@ -852,10 +873,7 @@ const _moveViewToElement = element => {
 	const canvas = bpmnModeler.get('canvas')
 	const currentViewbox = canvas.viewbox()
 
-	const elementMid = {
-		x: element.x + element.width / 2,
-		y: element.y + element.height / 2
-	}
+	const elementMid = elementCenter(element)
 
 	canvas.viewbox({
 		x: elementMid.x - currentViewbox.width / 2,
@@ -1003,6 +1021,8 @@ defineExpose({
 	toggleConsole,
 	addLineWithErrorToConsole,
 	togglePropertiesPanel,
+	showProblem,
+	canShowProblem,
 	isConsolePanelShowing,
 	isConsoleOpen,
 	_saveXmlAfterUpdate,
@@ -1266,6 +1286,30 @@ defineExpose({
 	align-items: center;
 	justify-content: center;
 	margin-top: 0;
+}
+
+/* The problems of an element open on keyboard focus too, and each one leads to the element */
+.bjs-container .bjsl-overlay:focus-within {
+	z-index: 1000;
+}
+
+.bjs-container .bjsl-overlay:focus-within .bjsl-dropdown {
+	display: block;
+}
+
+.bjs-container .bjsl-issues .bjsl-goto {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.bjs-container .bjsl-issues .bjsl-goto:hover,
+.bjs-container .bjsl-issues .bjsl-goto:focus-visible {
+	text-decoration: underline;
 }
 
 /* Style the linting button when inactive */

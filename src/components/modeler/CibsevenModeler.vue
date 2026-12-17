@@ -162,7 +162,8 @@
 	<FolderPickerModal ref="importPicker" />
 	<modal-deploy :diagram="editorXML[activeTab]" v-if="activeTab > -1" :showModal="isShowModal"
 		:tabNavList="tabNavList[activeTab]" @toggleModal="toggleModal" @showToastMessage="showToastMessage"
-		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification">
+		@add-error-message-to-console="addErrorMessageToConsole" @show-console-notification="showConsoleNotification"
+		@show-deploy-problem="showDeployProblem" :canShowProblem="canShowDeployProblem">
 	</modal-deploy>
 	<toast-message ref="toastComponent" :timestamp="getTimeStamp()" :success="isSuccess" :bodyTextAlt="toastBodyTextAlt"
 		:headerText="$t(toastText + '.title')"
@@ -803,6 +804,19 @@ const addErrorMessageToConsole = (id, error) => {
 	if (correctTabIndex < 0) return // the tab is gone (closed / on dashboard) — no console to write to
 	modeler.value[correctTabIndex]?.addLineWithErrorToConsole?.(error)
 	showConsoleNotification(id)
+}
+
+/** Whether the modeler of a tab can show a problem of its deployment now. */
+const canShowDeployProblem = id => {
+	const correctTabIndex = checkCorrectTab(id)
+	return correctTabIndex >= 0 && modeler.value[correctTabIndex]?.canShowProblem?.() !== false
+}
+
+/** A deployment the engine refused for an element of the model: the modeler of that tab shows it. */
+const showDeployProblem = (id, problem) => {
+	const correctTabIndex = checkCorrectTab(id)
+	if (correctTabIndex < 0) return
+	modeler.value[correctTabIndex]?.showProblem?.(problem)
 }
 
 const _updateDownloadLink = ({ href, download, tabElementIndex }) => {
