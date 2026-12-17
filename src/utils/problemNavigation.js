@@ -38,7 +38,7 @@ const engineErrorBody = error => {
 const processWithoutTimeToLive = xml => {
 	const doc = new DOMParser().parseFromString(xml ?? '', 'text/xml')
 	return [...doc.querySelectorAll('*|process')]
-		.find(p => p.getAttribute('isExecutable')?.toLowerCase() === 'true' && !p.getAttributeNS('http://camunda.org/schema/1.0/bpmn', 'historyTimeToLive')?.trim())
+		.find(p => p.getAttribute('isExecutable')?.toLowerCase() === 'true' && !p.getAttribute('camunda:historyTimeToLive')?.trim())
 		?.getAttribute('id') ?? null
 }
 
