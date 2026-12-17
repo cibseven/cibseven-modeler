@@ -563,11 +563,11 @@ describe('ModalDeploy — deploy and start', () => {
         const refusal = (resource, mainElementId) => ({ response: { data: { type: 'SystemException', params: [JSON.stringify({
             type: 'ParseException',
             message: 'ENGINE-09005 Could not parse BPMN process.',
-            details: { [resource]: { errors: [{ message: 'ENGINE-12018 History Time To Live (TTL) cannot be null.', mainElementId }], warnings: [] } }
+            details: { [resource]: { errors: [{ message: "One of the attributes 'class', 'delegateExpression', 'type', or 'expression' is mandatory on serviceTask.", mainElementId }], warnings: [] } }
         })] } } })
         const hide = wrapper => wrapper.find('.modal').element.dispatchEvent(new Event('hidden.bs.modal'))
 
-        it('closes the dialog and, once it is hidden, has the modeler show the element and the field', async () => {
+        it('closes the dialog and, once it is hidden, has the modeler show the element', async () => {
             deployProcess.mockRejectedValue(refusal('collab.bpmn', 'order'))
             const wrapper = mountModal({ diagram: BPMN_COLLABORATION })
             await openModal(wrapper)
@@ -579,7 +579,7 @@ describe('ModalDeploy — deploy and start', () => {
             expect(close).toHaveBeenCalled()
             expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
             hide(wrapper)
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: 'historyTimeToLive' }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: null }]])
             expect(toasts(wrapper)[0].toastText).toBe('toastDeployErrorDeploy')
         })
 
@@ -638,7 +638,7 @@ describe('ModalDeploy — deploy and start', () => {
             await flushPromises()
 
             expect(close).not.toHaveBeenCalled()
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: 'historyTimeToLive' }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: null }]])
             // and no listener is left behind for the next time the dialog closes
             hide(wrapper)
             expect(wrapper.emitted('showDeployProblem')).toHaveLength(1)

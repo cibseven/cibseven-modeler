@@ -16,17 +16,19 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-	deployProblem, elementCenter, showElementProblem, lintProblemOf, makeLintProblemsActionable, installLintProblemNavigation
+	deployProblem, showElementProblem, lintProblemOf, makeLintProblemsActionable, installLintProblemNavigation
 } from '../../utils/problemNavigation.js'
 
-const TTL_MESSAGE = 'ENGINE-12018 History Time To Live (TTL) cannot be null.'
-
-// What engine-rest answers for a model it cannot parse (the list key is misspelled by the engine)
-const engineBody = (resource, errors) => ({
-	type: 'ParseException',
-	message: 'ENGINE-09005 Could not parse BPMN process.',
-	details: { [resource]: { errors, warnings: [] } }
-})
+// What the webclient answers for a model the engine cannot parse: the engine's body as text in its
+// own error (the engine misspells the list key)
+const refusal = (resource, errors) => ({ response: { data: { type: 'SystemException', params: [
+	`Some unexpected technical problem occured: ${JSON.stringify({
+		type: 'ParseException',
+		message: 'ENGINE-09005 Could not parse BPMN process.',
+		details: { [resource]: { errors, warnings: [] } }
+	})}`
+] } } })
+const SERVICE_TASK_MESSAGE = "One of the attributes 'class', 'delegateExpression', 'type', or 'expression' is mandatory on serviceTask."
 
 // The markup bpmn-js-bpmnlint renders, inside the overlay container of diagram-js
 const overlay = (ownerId, entries) => `
@@ -56,18 +58,18 @@ const container = html => {
 }
 
 /** A bpmn-js modeler reduced to the services the navigation uses. */
-const fakeModeler = ({ elements = [], root, containerEl } = {}) => {
+const fakeModeler = ({ elements = [], root, viewing = root, containerEl } = {}) => {
 	const handlers = {}
-	let currentRoot = root
+	let currentRoot = viewing
 	const services = {
 		elementRegistry: {
 			get: id => elements.find(e => e.id === id),
 			find: fn => elements.find(fn),
 		},
 		canvas: {
-			findRoot: el => el.root ?? currentRoot,
 			getRootElement: () => currentRoot,
-			setRootElement: vi.fn(r => { currentRoot = r }),
+			// Like diagram-js: opens the diagram the element is on
+			scrollToElement: vi.fn(el => { currentRoot = el.root ?? root }),
 			getContainer: () => containerEl,
 		},
 		selection: { select: vi.fn() },
@@ -85,33 +87,24 @@ afterEach(() => {
 })
 
 describe('deployProblem', () => {
-	it('takes the element and the field from the engine-rest body', () => {
-		const error = { response: { data: engineBody('order.bpmn', [{ message: TTL_MESSAGE, mainElementId: 'Order' }]) } }
-
-		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementId: 'Order', field: 'historyTimeToLive' })
-	})
-
-	it('reads the engine body the webclient wraps into its own error', () => {
-		const body = engineBody('order.bpmn', [{ message: TTL_MESSAGE, mainElementId: 'Order' }])
-		const error = { response: { data: { type: 'SystemException', params: [`Engine says: ${JSON.stringify(body)}`] } } }
-
-		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementId: 'Order', field: 'historyTimeToLive' })
-	})
-
-	it('names no field for an error about the element as a whole', () => {
-		const error = { response: { data: engineBody('order.bpmn', [{ message: 'ENGINE-01234 Something', mainElementId: 'Task_1' }]) } }
+	it('takes the first element the engine names from the error the webclient passes on', () => {
+		const error = refusal('order.bpmn', [
+			{ message: 'No script source', mainElementId: null },
+			{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Task_1' },
+			{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Task_2' },
+		])
 
 		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementId: 'Task_1', field: null })
 	})
 
 	it('ignores the errors of the other resources of the deployment', () => {
-		const error = { response: { data: engineBody('other.bpmn', [{ message: TTL_MESSAGE, mainElementId: 'Other' }]) } }
+		const error = refusal('other.bpmn', [{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Other' }])
 
 		expect(deployProblem(error, 'order.bpmn')).toBeNull()
 	})
 
 	it('has nothing to show when the engine names no element', () => {
-		const error = { response: { data: engineBody('order.bpmn', [{ message: 'No script source', mainElementId: null }]) } }
+		const error = refusal('order.bpmn', [{ message: 'No script source', mainElementId: null }])
 
 		expect(deployProblem(error, 'order.bpmn')).toBeNull()
 	})
@@ -151,18 +144,6 @@ describe('deployProblem', () => {
 	})
 })
 
-describe('elementCenter', () => {
-	it('is the middle of a shape', () => {
-		expect(elementCenter({ x: 100, y: 50, width: 40, height: 20 })).toEqual({ x: 120, y: 60 })
-	})
-
-	it('is the middle of the waypoints of a connection, which has no bounds of its own', () => {
-		const flow = { waypoints: [{ x: 10, y: 100 }, { x: 10, y: 20 }, { x: 90, y: 20 }] }
-
-		expect(elementCenter(flow)).toEqual({ x: 50, y: 60 })
-	})
-})
-
 describe('showElementProblem', () => {
 	const root = { id: 'Process_1' }
 	const task = { id: 'Task_1', businessObject: {} }
@@ -176,15 +157,14 @@ describe('showElementProblem', () => {
 		expect(modeler.services.selection.select).not.toHaveBeenCalled()
 	})
 
-	it('opens the panel, selects the element and brings it into view', () => {
+	it('opens the panel, brings the element into view and selects it', () => {
 		const modeler = fakeModeler({ elements: [root, task], root })
-		const openPanel = vi.fn(), moveView = vi.fn()
+		const openPanel = vi.fn()
 
-		expect(showElementProblem(modeler, { elementId: 'Task_1' }, { openPanel, moveView })).toBe(true)
+		expect(showElementProblem(modeler, { elementId: 'Task_1' }, { openPanel })).toBe(true)
 		expect(openPanel).toHaveBeenCalled()
+		expect(modeler.services.canvas.scrollToElement).toHaveBeenCalledWith(task)
 		expect(modeler.services.selection.select).toHaveBeenCalledWith(task)
-		expect(moveView).toHaveBeenCalledWith(task)
-		expect(modeler.services.canvas.setRootElement).not.toHaveBeenCalled()
 	})
 
 	it('changes nothing when the panel cannot be shown', () => {
@@ -194,17 +174,18 @@ describe('showElementProblem', () => {
 
 		expect(showElementProblem(modeler, { elementId: 'Task_1', field: 'name' }, { openPanel: () => false, panelContainer: panel })).toBe(false)
 		expect(modeler.services.selection.select).not.toHaveBeenCalled()
+		expect(modeler.services.canvas.scrollToElement).not.toHaveBeenCalled()
 		expect(document.activeElement).toBe(panel.querySelector('input'))
 	})
 
 	it('clears the selection for the diagram root, which the panel then shows', () => {
-		const modeler = fakeModeler({ elements: [root], root })
-		const moveView = vi.fn()
+		const plane = { id: 'Sub_1_plane' }
+		const modeler = fakeModeler({ elements: [root], root, viewing: plane })
 
-		showElementProblem(modeler, { elementId: 'Process_1' }, { moveView })
+		showElementProblem(modeler, { elementId: 'Process_1' })
 
+		expect(modeler.services.canvas.scrollToElement).toHaveBeenCalledWith(root)
 		expect(modeler.services.selection.select).toHaveBeenCalledWith(null)
-		expect(moveView).not.toHaveBeenCalled()
 	})
 
 	it('finds a process of a collaboration through its participant', () => {
@@ -225,14 +206,14 @@ describe('showElementProblem', () => {
 		expect(modeler.services.selection.select).toHaveBeenCalledWith(task)
 	})
 
-	it('switches to the plane of an element inside a collapsed sub process', () => {
+	it('selects an element inside a collapsed sub process once its diagram is open', () => {
 		const plane = { id: 'Sub_1_plane' }
 		const inner = { id: 'Inner_1', businessObject: {}, root: plane }
 		const modeler = fakeModeler({ elements: [root, inner], root })
 
 		showElementProblem(modeler, { elementId: 'Inner_1' })
 
-		expect(modeler.services.canvas.setRootElement).toHaveBeenCalledWith(plane)
+		expect(modeler.services.canvas.scrollToElement).toHaveBeenCalledWith(inner)
 		expect(modeler.services.selection.select).toHaveBeenCalledWith(inner)
 	})
 
@@ -273,16 +254,6 @@ describe('showElementProblem', () => {
 
 		await vi.waitFor(() => expect(modeler.services.eventBus.fire)
 			.toHaveBeenCalledWith('propertiesPanel.showEntry', { id: 'historyTimeToLive' }))
-	})
-
-	it('drops a field focus still waiting once the user goes to another problem', async () => {
-		const modeler = fakeModeler({ elements: [root, task], root })
-
-		showElementProblem(modeler, { elementId: 'Process_1', field: 'historyTimeToLive' })
-		showElementProblem(modeler, { elementId: 'Task_1' })
-		await new Promise(resolve => setTimeout(resolve, 10))
-
-		expect(modeler.services.eventBus.fire).not.toHaveBeenCalled()
 	})
 
 	it('asks the panel for the field without waiting when it has no container to watch', async () => {

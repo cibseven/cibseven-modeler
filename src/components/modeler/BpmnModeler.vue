@@ -167,7 +167,7 @@ import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
 import linterConfig from '../../../linterConfig'
 import { withDocumentationUrls } from '../../utils/lintDocumentation.js'
-import { elementCenter, installLintProblemNavigation, showElementProblem } from '../../utils/problemNavigation.js'
+import { installLintProblemNavigation, showElementProblem } from '../../utils/problemNavigation.js'
 
 import camundaPlatformBehaviors from 'camunda-bpmn-js-behaviors/lib/camunda-platform'
 
@@ -784,7 +784,6 @@ const showProblem = problem => showElementProblem(bpmnModeler, problem, {
 		resizableDiv.value?._expand?.()
 		if (props.activePropertiesTab !== 'properties') props.chatOnTabChange?.('properties')
 	},
-	moveView: _moveViewToElement,
 	panelContainer: propertyPanel.value,
 })
 
@@ -873,7 +872,10 @@ const _moveViewToElement = element => {
 	const canvas = bpmnModeler.get('canvas')
 	const currentViewbox = canvas.viewbox()
 
-	const elementMid = elementCenter(element)
+	const elementMid = {
+		x: element.x + element.width / 2,
+		y: element.y + element.height / 2
+	}
 
 	canvas.viewbox({
 		x: elementMid.x - currentViewbox.width / 2,
@@ -1307,8 +1309,7 @@ defineExpose({
 	cursor: pointer;
 }
 
-.bjs-container .bjsl-issues .bjsl-goto:hover,
-.bjs-container .bjsl-issues .bjsl-goto:focus-visible {
+.bjs-container .bjsl-issues .bjsl-goto:hover {
 	text-decoration: underline;
 }
 

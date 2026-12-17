@@ -21,27 +21,11 @@ export const RULE_FIELDS = {
 	'camunda-compat/history-time-to-live': 'historyTimeToLive',
 }
 
-/** Engine parse errors about one property, by the engine's error code. */
-export const ENGINE_ERROR_FIELDS = {
-	'ENGINE-12018': 'historyTimeToLive',
-}
-
-const ENGINE_ERROR_CODE = /ENGINE-\d+/g
-
 const CAMUNDA_NS = 'http://camunda.org/schema/1.0/bpmn'
 
-/** The panel entry an engine error message is about, if its code names one. */
-const fieldOfEngineMessage = message => (String(message ?? '').match(ENGINE_ERROR_CODE) ?? [])
-	.map(code => ENGINE_ERROR_FIELDS[code])
-	.find(Boolean) ?? null
-
-/**
- * The engine's error body: the object itself from engine-rest, or the JSON the webclient
- * wraps into the text of its own error.
- */
+/** The engine's error body, which the webclient passes on as JSON in the text of its own error. */
 const engineErrorBody = error => {
 	const data = error?.response?.data
-	if (data?.details) return data
 	const text = String(data?.params?.[0] ?? data?.message ?? '')
 	const start = text.indexOf('{'), end = text.lastIndexOf('}')
 	if (start === -1 || end <= start) return null
@@ -74,20 +58,9 @@ export function deployProblem(error, resourceName, xml) {
 	}
 	const details = engineErrorBody(error)?.details
 	const errors = details?.[resourceName]?.errors ?? []
-	const located = errors.find(e => e?.mainElementId)
-	if (!located) return null
-	return { elementId: located.mainElementId, field: fieldOfEngineMessage(located.message) }
+	const elementId = errors.find(e => e?.mainElementId)?.mainElementId
+	return elementId ? { elementId, field: null } : null
 }
-
-/** The middle of an element: of its bounds for a shape, of its waypoints for a connection. */
-export function elementCenter(element) {
-	if (!element.waypoints?.length) return { x: element.x + element.width / 2, y: element.y + element.height / 2 }
-	const xs = element.waypoints.map(p => p.x), ys = element.waypoints.map(p => p.y)
-	return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
-}
-
-/** The latest navigation per modeler: a field focus still waiting gives way to a newer one. */
-const navigations = new WeakMap()
 
 /** An element by id; a process in a collaboration is found through its participant. */
 const findElement = (elementRegistry, id) => elementRegistry.get(id)
@@ -98,33 +71,24 @@ const findElement = (elementRegistry, id) => elementRegistry.get(id)
  * Takes the user to a problem: shows the element's diagram, selects the element and, if the
  * problem is about a field, opens its group in the properties panel and focuses it.
  * Without an element of that id, the problem is shown on `ownerId`, the element that lists it.
- * `openPanel` makes the properties panel visible and returns false if it cannot, `moveView` brings
- * the element into view. Returns false, and changes nothing, if the diagram has neither element or
- * the panel cannot be shown.
+ * `openPanel` makes the properties panel visible and returns false if it cannot. Returns false,
+ * and changes nothing, if the diagram has neither element or the panel cannot be shown.
  */
-export function showElementProblem(modeler, { elementId, ownerId, field } = {}, { openPanel, moveView, panelContainer } = {}) {
+export function showElementProblem(modeler, { elementId, ownerId, field } = {}, { openPanel, panelContainer } = {}) {
 	const elementRegistry = modeler.get('elementRegistry')
 	const element = [elementId, ownerId].filter(Boolean).map(id => findElement(elementRegistry, id)).find(Boolean)
 	if (!element) return false
 	if (openPanel?.() === false) return false
-	const navigation = (navigations.get(modeler) ?? 0) + 1
-	navigations.set(modeler, navigation)
 
 	// A field still focused commits on blur, and the panel would then show that field's element
 	// again: let it commit before the selection changes
 	if (panelContainer?.contains(document.activeElement)) document.activeElement.blur()
+	// Also opens the diagram the element is on, such as the one of a collapsed sub process
 	const canvas = modeler.get('canvas')
-	const root = canvas.findRoot(element)
-	if (root && root !== canvas.getRootElement()) canvas.setRootElement(root)
-
+	canvas.scrollToElement(element)
 	// The panel shows the diagram's root when nothing is selected
-	if (element === root) {
-		modeler.get('selection').select(null)
-	} else {
-		modeler.get('selection').select(element)
-		moveView?.(element)
-	}
-	if (field) focusField(modeler, field, panelContainer, navigation)
+	modeler.get('selection').select(element === canvas.getRootElement() ? null : element)
+	if (field) focusField(modeler, field, panelContainer)
 	return true
 }
 
@@ -132,10 +96,9 @@ export function showElementProblem(modeler, { elementId, ownerId, field } = {}, 
  * The panel renders a new selection after the event that announces it, and an entry only
  * reacts to `showEntry` once rendered: wait for the render, then for the entry.
  */
-const focusField = async (modeler, field, panelContainer, navigation) => {
+const focusField = async (modeler, field, panelContainer) => {
 	await new Promise(resolve => setTimeout(resolve))
 	if (panelContainer) await waitForElement(panelContainer, `[data-entry-id="${field}"]`)
-	if (navigations.get(modeler) !== navigation) return
 	modeler.get('eventBus').fire('propertiesPanel.showEntry', { id: field })
 }
 

@@ -133,8 +133,7 @@ vi.mock('../../../composables/useAutosave.js', async importOriginal => {
   const { spyOnAutosave } = await import('../../helpers/loadVersionHookTests.js')
   return spyOnAutosave(await importOriginal(), autosaveMocks)
 })
-vi.mock('../../../utils/problemNavigation.js', async importOriginal => ({
-  ...await importOriginal(),
+vi.mock('../../../utils/problemNavigation.js', () => ({
   installLintProblemNavigation: navigationMocks.installLintProblemNavigation,
   showElementProblem: navigationMocks.showElementProblem,
 }))
@@ -429,7 +428,7 @@ describe('BpmnModeler', () => {
       expect(wrapper.vm.showProblem({ elementId: 'Process_1', field: 'historyTimeToLive' })).toBe(true)
       expect(navigationMocks.showElementProblem).toHaveBeenCalledWith(bpmnInstance.instance,
         { elementId: 'Process_1', field: 'historyTimeToLive' },
-        expect.objectContaining({ openPanel: expect.any(Function), moveView: expect.any(Function) }))
+        expect.objectContaining({ openPanel: expect.any(Function) }))
     })
 
     it('expands a collapsed panel and switches from another panel tab back to the properties', async () => {
@@ -466,17 +465,6 @@ describe('BpmnModeler', () => {
       expect(wrapper.vm.canShowProblem()).toBe(false)
       expect(navigationMocks.showElementProblem.mock.calls[0][2].openPanel()).toBe(false)
       expect(layoutStubs.PropertiesPanel.methods._expand).not.toHaveBeenCalled()
-    })
-
-    it('brings a sequence flow into view by its waypoints', async () => {
-      const wrapper = mountBpmnModeler()
-      await flushPromises()
-
-      wrapper.vm.showProblem({ elementId: 'Flow_1' })
-      bpmnInstance.canvas.viewbox.mockClear()
-      navigationMocks.showElementProblem.mock.calls[0][2].moveView({ waypoints: [{ x: 10, y: 100 }, { x: 90, y: 20 }] })
-
-      expect(bpmnInstance.canvas.viewbox).toHaveBeenCalledWith({ x: 0, y: 10, width: 100, height: 100 })
     })
   })
 
