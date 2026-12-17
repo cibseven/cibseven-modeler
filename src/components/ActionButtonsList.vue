@@ -149,10 +149,11 @@
                 ></span>
             </button>
         </div>
-        <div class="btn-menu d-flex align-items-center mx-1" v-if="props.tabElement.id && haslinkToProject">
+        <div class="btn-menu d-flex align-items-center mx-1" v-if="canLinkDiagram">
             <button type="button"
                 class="btn btn-outline-light border-0 btn-sm position-relative"
-                :title="$t('buttons.linkToProject')" :aria-label="$t('buttons.linkToProject')" @click="linkToProject">
+                :title="$t('buttons.linkToProject')" :aria-label="$t('buttons.linkToProject')"
+                :disabled="!props.tabElement.isSaved" @click="linkToProject">
                 <span class="mdi mdi-24px mdi-vector-link" aria-hidden="true"></span>
             </button>
         </div>
@@ -199,6 +200,8 @@ const AutosaveToggleComponent = inject('autosaveToggleComponent', null)
 const autosaveOptions = inject('autosaveOptions', null)
 const config = inject('config', {})
 const announce = inject('announce', () => {})
+// How a diagram is linked to a project is up to the host; without the hook there is no button
+const linkDiagramHook = inject('linkDiagramHook', null)
 const isBpmnTab = computed(() => props.tabElement.type.startsWith('bpmn'))
 // canSave comes as a prop, which holds the tab's canSave
 const hasChanges = computed(() => hasUnsavedChanges({ ...props.tabElement, canSave: props.canSave }))
@@ -230,6 +233,9 @@ const downloadLink = ref('#')
 const containerWidth = ref(0)
 const hasConsoleNotification = ref(false)
 const haslinkToProject = ref(false)
+// A form is no diagram. The button stays disabled until the first save: a new diagram only has a temporary ID.
+const canLinkDiagram = computed(() =>
+    !!linkDiagramHook && haslinkToProject.value && !!props.tabElement.id && props.tabElement.type !== DIAGRAM_TYPE.FORM)
 
 const modelProperties = {
     [DIAGRAM_TYPE.DMN]: {
@@ -305,8 +311,9 @@ const canDeploy = e => {
 }
 
 const linkToProject = () => {
-    // Emit event to parent component (cibseven-webclient handles this as library)
-    emit('linkDiagram', { key: props.tabElement.key, id: props.tabElement.id })
+    const diagram = { key: props.tabElement.key, id: props.tabElement.id }
+    emit('linkDiagram', diagram)
+    linkDiagramHook(diagram)
 }
 
 const openConsole = () => {

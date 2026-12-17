@@ -14,7 +14,7 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: k => k }) }))
@@ -124,6 +124,56 @@ describe('ActionButtonsList', () => {
                 // v-show will set display:none
                 expect(consoleBtn.isVisible()).toBe(false)
             }
+        })
+    })
+
+    describe('link to project', () => {
+        const linkDiagramHook = vi.fn()
+
+        function mountEmbedded(tabElement, provide = { linkDiagramHook }) {
+            return mountButtons(tabElement, { provide })
+        }
+
+        function linkButton(wrapper) {
+            return wrapper.find('button[title="buttons.linkToProject"]')
+        }
+
+        beforeEach(() => { globalThis.location.hash = '#/modeler?linkToProject=true' })
+        afterEach(() => { globalThis.location.hash = '' })
+
+        it.each([DIAGRAM_TYPE.BPMN_C7, DIAGRAM_TYPE.DMN])('hands a %s diagram to the hook of the host', async type => {
+            const wrapper = mountEmbedded(makeTabElement(type))
+            await wrapper.vm.$nextTick()
+
+            await linkButton(wrapper).trigger('click')
+
+            const diagram = { key: 'process-key', id: 'some-id' }
+            expect(linkDiagramHook).toHaveBeenCalledExactlyOnceWith(diagram)
+            expect(wrapper.emitted('linkDiagram')).toEqual([[diagram]])
+        })
+
+        it('links a new diagram only once it is saved', async () => {
+            const wrapper = mountEmbedded(makeTabElement(DIAGRAM_TYPE.BPMN_C7, { id: 'temporary-id', isSaved: false }))
+            await wrapper.vm.$nextTick()
+
+            await linkButton(wrapper).trigger('click')
+            expect(linkButton(wrapper).attributes('disabled')).toBeDefined()
+            expect(linkDiagramHook).not.toHaveBeenCalled()
+
+            await wrapper.setProps({ tabElement: makeTabElement(DIAGRAM_TYPE.BPMN_C7, { id: 'stored-id' }) })
+            await linkButton(wrapper).trigger('click')
+            expect(linkDiagramHook).toHaveBeenCalledExactlyOnceWith({ key: 'process-key', id: 'stored-id' })
+        })
+
+        it.each([
+            ['a form', DIAGRAM_TYPE.FORM, '#/modeler?linkToProject=true', { linkDiagramHook }],
+            ['a URL that does not ask for it', DIAGRAM_TYPE.BPMN_C7, '#/modeler', { linkDiagramHook }],
+            ['a host without the hook', DIAGRAM_TYPE.BPMN_C7, '#/modeler?linkToProject=true', {}],
+        ])('shows no button for %s', async (_, type, hash, provide) => {
+            globalThis.location.hash = hash
+            const wrapper = mountEmbedded(makeTabElement(type), provide)
+            await wrapper.vm.$nextTick()
+            expect(linkButton(wrapper).exists()).toBe(false)
         })
     })
 
