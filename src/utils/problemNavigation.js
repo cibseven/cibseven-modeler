@@ -21,8 +21,6 @@ export const RULE_FIELDS = {
 	'camunda-compat/history-time-to-live': 'historyTimeToLive',
 }
 
-const CAMUNDA_NS = 'http://camunda.org/schema/1.0/bpmn'
-
 /** The engine's error body, which the webclient passes on as JSON in the text of its own error. */
 const engineErrorBody = error => {
 	const data = error?.response?.data
@@ -40,7 +38,7 @@ const engineErrorBody = error => {
 const processWithoutTimeToLive = xml => {
 	const doc = new DOMParser().parseFromString(xml ?? '', 'text/xml')
 	return [...doc.querySelectorAll('*|process')]
-		.find(p => p.getAttribute('isExecutable')?.toLowerCase() === 'true' && !p.getAttributeNS(CAMUNDA_NS, 'historyTimeToLive')?.trim())
+		.find(p => p.getAttribute('isExecutable')?.toLowerCase() === 'true' && !p.getAttributeNS('http://camunda.org/schema/1.0/bpmn', 'historyTimeToLive')?.trim())
 		?.getAttribute('id') ?? null
 }
 
