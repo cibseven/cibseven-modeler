@@ -15,19 +15,29 @@
  * limitations under the License.
  */
 
+// What an update command changes, and how the current value of each attribute is read
+const UPDATES = new Map([
+  // bpmn-js properties panel
+  ['element.updateModdleProperties', ({ moddleElement, properties }) =>
+    typeof moddleElement?.get === 'function' && { properties, current: key => moddleElement.get(key) }],
+  // form-js properties panel
+  ['formField.edit', ({ formField, properties }) =>
+    !!formField && { properties, current: key => formField[key] }]
+])
+
 // Clears only attributes that are not set
 const clearsNothing = (command, context) => {
-  if (command !== 'element.updateModdleProperties') return false
-  const { moddleElement, properties } = context ?? {}
-  if (typeof moddleElement?.get !== 'function' || !properties) return false
-  const keys = Object.keys(properties)
-  return keys.length > 0 && keys.every(key => properties[key] === undefined && moddleElement.get(key) === undefined)
+  const update = UPDATES.get(command)?.(context ?? {})
+  if (!update?.properties) return false
+  const keys = Object.keys(update.properties)
+  return keys.length > 0 && keys.every(key => update.properties[key] === undefined && update.current(key) === undefined)
 }
 
 /**
- * The properties panel commits a text field each time it loses focus. Some fields, such as "Time to
- * live", show an unset attribute as '' and then clear it when left empty, which changes nothing but
- * still marks the diagram as unsaved. The command stack skips such a command.
+ * The properties panels commit a text field each time it loses focus. Some fields, such as "Time to
+ * live" of a process or "Default value" of a form field, show an unset attribute as '' and then
+ * clear it when left empty, which changes nothing but still marks the diagram as unsaved. The
+ * command stack skips such a command.
  */
 export const skipUnchangedUpdates = commandStack => {
   if (typeof commandStack?.execute !== 'function' || commandStack.__skipUnchangedUpdates) return

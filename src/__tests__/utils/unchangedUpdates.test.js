@@ -74,6 +74,20 @@ describe('skipUnchangedUpdates', () => {
     expect(execute).toHaveBeenCalledTimes(1)
   })
 
+  it('skips clearing an unset property of a form field, as leaving an empty default value does', () => {
+    const commandStack = stack()
+    const { execute } = commandStack
+    skipUnchangedUpdates(commandStack)
+
+    commandStack.execute('formField.edit', { formField: { id: 'F1', label: 'Name' }, properties: { defaultValue: undefined } })
+    expect(execute).not.toHaveBeenCalled()
+
+    commandStack.execute('formField.edit', { formField: { id: 'F1', defaultValue: 'a' }, properties: { defaultValue: undefined } })
+    commandStack.execute('formField.edit', { formField: { id: 'F1' }, properties: { defaultValue: '' } })
+    commandStack.execute('formField.edit', { formField: { id: 'F1' }, properties: { defaultValue: undefined, label: 'New' } })
+    expect(execute).toHaveBeenCalledTimes(3)
+  })
+
   it('passes on other commands and updates it cannot read', () => {
     const commandStack = stack()
     const { execute } = commandStack
@@ -83,8 +97,10 @@ describe('skipUnchangedUpdates', () => {
     commandStack.execute('element.updateModdleProperties', { properties: { name: undefined } })
     commandStack.execute('element.updateModdleProperties', { moddleElement: process() })
     commandStack.execute(...update(process(), {}))
+    commandStack.execute('formField.edit', { properties: { label: undefined } })
+    commandStack.execute('constructor', { properties: { label: undefined } })
     commandStack.execute('shape.create')
-    expect(execute).toHaveBeenCalledTimes(5)
+    expect(execute).toHaveBeenCalledTimes(7)
   })
 
   it('wraps a stack once and ignores what is not one', () => {
