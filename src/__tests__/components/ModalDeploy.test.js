@@ -579,7 +579,7 @@ describe('ModalDeploy — deploy and start', () => {
             expect(close).toHaveBeenCalled()
             expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
             hide(wrapper)
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: null }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: null }]])
             expect(toasts(wrapper)[0].toastText).toBe('toastDeployErrorDeploy')
         })
 
@@ -606,7 +606,22 @@ describe('ModalDeploy — deploy and start', () => {
             await flushPromises()
             hide(wrapper)
 
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: 'historyTimeToLive' }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: 'historyTimeToLive' }]])
+        })
+
+        it('stays open when the diagram has none of the elements the engine names, such as a signal', async () => {
+            deployProcess.mockRejectedValue(refusal('collab.bpmn', 'Signal_1'))
+            const canShowProblem = vi.fn(() => false)
+            const wrapper = mountModal({ diagram: BPMN_COLLABORATION, canShowProblem })
+            await openModal(wrapper)
+            const close = vi.spyOn(wrapper.find('[data-bs-dismiss="modal"].btn-link').element, 'click')
+
+            await deployButton(wrapper).trigger('click')
+            await flushPromises()
+
+            expect(canShowProblem).toHaveBeenCalledWith('tab-1', { elementIds: ['Signal_1'], field: null })
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
         })
 
         it('stays open when the modeler cannot show the element, as while its XML editor is shown', async () => {
@@ -620,7 +635,7 @@ describe('ModalDeploy — deploy and start', () => {
             await flushPromises()
             hide(wrapper)
 
-            expect(canShowProblem).toHaveBeenCalledWith('tab-1')
+            expect(canShowProblem).toHaveBeenCalledWith('tab-1', { elementIds: ['order'], field: null })
             expect(close).not.toHaveBeenCalled()
             expect(wrapper.emitted('showDeployProblem')).toBeUndefined()
         })
@@ -638,7 +653,7 @@ describe('ModalDeploy — deploy and start', () => {
             await flushPromises()
 
             expect(close).not.toHaveBeenCalled()
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: null }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: null }]])
             // and no listener is left behind for the next time the dialog closes
             hide(wrapper)
             expect(wrapper.emitted('showDeployProblem')).toHaveLength(1)
@@ -676,7 +691,7 @@ describe('ModalDeploy — deploy and start', () => {
             hide(wrapper)
 
             expect(deployProcess.mock.calls[0]).toContain(BPMN_COLLABORATION)
-            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementId: 'order', field: 'historyTimeToLive' }]])
+            expect(wrapper.emitted('showDeployProblem')).toEqual([['tab-1', { elementIds: ['order'], field: 'historyTimeToLive' }]])
         })
 
         it('shows nothing for a form', async () => {

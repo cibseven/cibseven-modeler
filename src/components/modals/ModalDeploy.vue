@@ -504,7 +504,7 @@ const _closeModal = () => closeButton.value.click() // simulates on button close
  */
 const _showDeployProblem = (settings, error, resourceName) => {
 	const problem = deployProblem(error, resourceName, settings.diagram)
-	if (!problem || props.canShowProblem?.(settings.tabId) === false) return
+	if (!problem || props.canShowProblem?.(settings.tabId, problem) === false) return
 	const show = () => emit('showDeployProblem', settings.tabId, problem)
 	if (!dialogOpen) return show() // closed while the request ran
 	if (deployingTabId.value !== settings.tabId) return // open again, for another model

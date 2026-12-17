@@ -168,7 +168,7 @@ import { customTranslate, translateValue } from "../../i18n.js"
 import lintModule from 'bpmn-js-bpmnlint'
 import linterConfig from '../../../linterConfig'
 import { withDocumentationUrls } from '../../utils/lintDocumentation.js'
-import { installLintProblemNavigation, showElementProblem } from '../../utils/problemNavigation.js'
+import { installLintProblemNavigation, showElementProblem, findProblemElement } from '../../utils/problemNavigation.js'
 
 import camundaPlatformBehaviors from 'camunda-bpmn-js-behaviors/lib/camunda-platform'
 
@@ -421,6 +421,7 @@ watch(() => props.isActiveTab, async newValue => { // when the xml changes to no
 		propertiesPanelComponent.value.attachTo(propertyPanel.value)
 		await nextTick()
 		emit('resizeTabNav', resizableDiv.value._changeWidth())		
+		_showPendingProblem()
 	}
 	else propertiesPanelComponent.value.detach()
 })
@@ -773,21 +774,42 @@ const togglePropertiesPanel = value => {
 	resizableDiv.value._restorePropertiesPanelWidth()
 }
 
-/** Whether a problem can be shown: not while the XML editor is shown instead of the diagram. */
-const canShowProblem = () => isVisiblePropertyPanel.value
+/**
+ * Whether a problem can be shown: not while the XML editor is shown instead of the diagram, and,
+ * given a problem, only if the diagram has one of its elements.
+ */
+const canShowProblem = problem => isVisiblePropertyPanel.value && (!problem || !!findProblemElement(bpmnModeler, problem))
+
+// A problem of this tab that arrived while another tab was shown, such as a refused deployment
+let pendingProblem = null
 
 /**
- * Takes the user to a problem (`{ elementId, ownerId?, field? }`): the element is selected, and the
- * properties panel is opened on it, on the field if the problem names one.
+ * Takes the user to a problem (`{ elementIds?, elementId?, ownerId?, field? }`): the element is
+ * selected, and the properties panel is opened on it, on the field if the problem names one. In a
+ * tab that is not shown, this waits until the user comes back to it.
  */
-const showProblem = problem => showElementProblem(bpmnModeler, problem, {
-	openPanel: () => {
-		if (!canShowProblem()) return false
-		resizableDiv.value?._expand?.()
-		if (props.activePropertiesTab !== 'properties') props.chatOnTabChange?.('properties')
-	},
-	panelContainer: propertyPanel.value,
-})
+const showProblem = problem => {
+	if (!props.isActiveTab) {
+		pendingProblem = problem
+		return
+	}
+	const element = showElementProblem(bpmnModeler, problem, {
+		openPanel: () => {
+			if (!canShowProblem()) return false
+			resizableDiv.value?._expand?.()
+			if (props.activePropertiesTab !== 'properties') props.chatOnTabChange?.('properties')
+		},
+		panelContainer: propertyPanel.value,
+	})
+	// A click on the shape sets up the script editor, a selection does not
+	if (element) _setMonacoEditorToDiv({ element }, divScriptTaskID)
+}
+
+const _showPendingProblem = () => {
+	const problem = pendingProblem
+	pendingProblem = null
+	if (problem) showProblem(problem)
+}
 
 const handleListSelection = (item) => {
 	if (item === null) return null

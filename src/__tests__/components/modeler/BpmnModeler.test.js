@@ -81,7 +81,8 @@ const modelerMocks = vi.hoisted(() => ({
 const navigationMocks = vi.hoisted(() => ({
   stop: vi.fn(),
   installLintProblemNavigation: vi.fn(),
-  showElementProblem: vi.fn(() => true),
+  showElementProblem: vi.fn(() => null),
+  findProblemElement: vi.fn(() => ({ id: 'Task_1' })),
 }))
 
 const panelMocks = vi.hoisted(() => ({
@@ -136,6 +137,7 @@ vi.mock('../../../composables/useAutosave.js', async importOriginal => {
 vi.mock('../../../utils/problemNavigation.js', () => ({
   installLintProblemNavigation: navigationMocks.installLintProblemNavigation,
   showElementProblem: navigationMocks.showElementProblem,
+  findProblemElement: navigationMocks.findProblemElement,
 }))
 vi.mock('../../../composables/useModeler.js', () => ({
   default: () => modelerMocks,
@@ -152,7 +154,7 @@ vi.mock('../../../composables/customizedTemplateModal.js', () => ({
 }))
 vi.mock('../../../composables/useMonacoEditor.js', () => ({
   default: () => ({
-    createMonacoEditorForScripts: vi.fn(),
+    createMonacoEditorForScripts: vi.fn(() => ({ getModel: () => ({ onDidChangeContent: vi.fn() }), getValue: vi.fn(), setValue: vi.fn() })),
   }),
 }))
 
@@ -174,6 +176,7 @@ const layoutStubs = {
   PropertiesPanel: {
     name: 'PropertiesPanel',
     template: '<div class="properties-panel-stub" />',
+    data: () => ({ propertiesPanelEl: null }),
     methods: { _changeWidth: vi.fn(() => 400), _expand: vi.fn(), _resetPropertiesPanelWidth: vi.fn() },
   },
   ConsolePanel: { name: 'ConsolePanel', template: '<div class="console-panel-stub" />' },
@@ -425,10 +428,55 @@ describe('BpmnModeler', () => {
       const wrapper = mountBpmnModeler()
       await flushPromises()
 
-      expect(wrapper.vm.showProblem({ elementId: 'Process_1', field: 'historyTimeToLive' })).toBe(true)
+      wrapper.vm.showProblem({ elementIds: ['Process_1'], field: 'historyTimeToLive' })
       expect(navigationMocks.showElementProblem).toHaveBeenCalledWith(bpmnInstance.instance,
-        { elementId: 'Process_1', field: 'historyTimeToLive' },
+        { elementIds: ['Process_1'], field: 'historyTimeToLive' },
         expect.objectContaining({ openPanel: expect.any(Function) }))
+    })
+
+    it('can show a problem only when the diagram has one of its elements', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+
+      expect(wrapper.vm.canShowProblem({ elementIds: ['Task_1'] })).toBe(true)
+      navigationMocks.findProblemElement.mockReturnValueOnce(null)
+      expect(wrapper.vm.canShowProblem({ elementIds: ['Signal_1'] })).toBe(false)
+      expect(navigationMocks.findProblemElement).toHaveBeenLastCalledWith(bpmnInstance.instance, { elementIds: ['Signal_1'] })
+    })
+
+    it('waits with a problem of a tab that is not shown until the user comes back to it', async () => {
+      const chatOnTabChange = vi.fn()
+      const wrapper = mountBpmnModeler({ isActiveTab: false, activePropertiesTab: 'chat', chatOnTabChange })
+      await flushPromises()
+
+      wrapper.vm.showProblem({ elementIds: ['Task_1'] })
+      expect(navigationMocks.showElementProblem).not.toHaveBeenCalled()
+
+      await wrapper.setProps({ isActiveTab: true })
+      await flushPromises()
+      expect(navigationMocks.showElementProblem).toHaveBeenCalledTimes(1)
+      expect(navigationMocks.showElementProblem.mock.calls[0][1]).toEqual({ elementIds: ['Task_1'] })
+
+      await wrapper.setProps({ isActiveTab: false })
+      await wrapper.setProps({ isActiveTab: true })
+      await flushPromises()
+      expect(navigationMocks.showElementProblem).toHaveBeenCalledTimes(1)
+      expect(chatOnTabChange).not.toHaveBeenCalled()
+    })
+
+    it('sets up the script editor of a script task it goes to, as a click on the shape does', async () => {
+      const wrapper = mountBpmnModeler()
+      await flushPromises()
+      const panel = document.createElement('div')
+      panel.innerHTML = '<textarea id="bio-properties-panel-scriptValue"></textarea>'
+      wrapper.findComponent({ name: 'PropertiesPanel' }).vm.propertiesPanelEl = panel
+      await flushPromises()
+      navigationMocks.showElementProblem.mockReturnValueOnce({ type: 'bpmn:ScriptTask', di: { bpmnElement: { scriptFormat: 'javascript' } } })
+
+      wrapper.vm.showProblem({ elementIds: ['Script_1'] })
+
+      await vi.waitFor(() => expect(panel.querySelector('#monaco-editor-script-task-wrapper')).not.toBeNull())
+      expect(panel.querySelector('textarea').style.display).toBe('none')
     })
 
     it('expands a collapsed panel and switches from another panel tab back to the properties', async () => {

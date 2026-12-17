@@ -47,7 +47,7 @@ const modelerStub = vi.hoisted(() => (name, cls) => ({
     _validate: (...args) => modelerStubMocks._validate(...args),
     _saveXmlAfterUpdate: (...args) => modelerStubMocks._saveXmlAfterUpdate(...args),
     showProblem: (...args) => modelerStubMocks.showProblem(...args),
-    canShowProblem: () => modelerStubMocks.canShowProblem(),
+    canShowProblem: problem => modelerStubMocks.canShowProblem(problem),
   },
 }))
 
@@ -338,7 +338,8 @@ describe('CibsevenModeler', () => {
       await flushPromises()
       const canShowProblem = wrapper.findComponent({ name: 'ModalDeploy' }).props('canShowProblem')
 
-      expect(canShowProblem('p1')).toBe(true)
+      expect(canShowProblem('p1', { elementIds: ['Task_1'] })).toBe(true)
+      expect(modelerStubMocks.canShowProblem).toHaveBeenLastCalledWith({ elementIds: ['Task_1'] })
       modelerStubMocks.canShowProblem.mockReturnValueOnce(false)
       expect(canShowProblem('p1')).toBe(false)
       expect(canShowProblem('closed-tab')).toBe(false)

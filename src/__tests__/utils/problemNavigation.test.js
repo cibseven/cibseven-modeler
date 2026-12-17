@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-	deployProblem, showElementProblem, lintProblemOf, makeLintProblemsActionable, installLintProblemNavigation
+	deployProblem, showElementProblem, findProblemElement, lintProblemOf, makeLintProblemsActionable, installLintProblemNavigation
 } from '../../utils/problemNavigation.js'
 
 // What the webclient answers for a model the engine cannot parse: the engine's body as text in its
@@ -71,6 +71,7 @@ const fakeModeler = ({ elements = [], root, viewing = root, containerEl } = {}) 
 			// Like diagram-js: opens the diagram the element is on
 			scrollToElement: vi.fn(el => { currentRoot = el.root ?? root }),
 			getContainer: () => containerEl,
+			focus: vi.fn(),
 		},
 		selection: { select: vi.fn() },
 		eventBus: {
@@ -87,14 +88,25 @@ afterEach(() => {
 })
 
 describe('deployProblem', () => {
-	it('takes the first element the engine names from the error the webclient passes on', () => {
+	it('takes the elements the engine names, in its order and once, from the error the webclient passes on', () => {
 		const error = refusal('order.bpmn', [
 			{ message: 'No script source', mainElementId: null },
 			{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Task_1' },
 			{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Task_2' },
+			{ message: SERVICE_TASK_MESSAGE, mainElementId: 'Task_1' },
 		])
 
-		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementId: 'Task_1', field: null })
+		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementIds: ['Task_1', 'Task_2'], field: null })
+	})
+
+	it('keeps an element that is not on the canvas, such as a signal without a name, for the caller to skip', () => {
+		// As the engine answers it: the signal comes first, the start event that refers to it second
+		const error = refusal('order.bpmn', [
+			{ message: "signal with id 'Sig1' has no name", mainElementId: 'Sig1' },
+			{ message: "Could not find signal with id 'Sig1'", mainElementId: 'SigStart' },
+		])
+
+		expect(deployProblem(error, 'order.bpmn')).toEqual({ elementIds: ['Sig1', 'SigStart'], field: null })
 	})
 
 	it('ignores the errors of the other resources of the deployment', () => {
@@ -118,13 +130,13 @@ describe('deployProblem', () => {
 				'<bpmn:process id="Draft" isExecutable="false"/>' +
 				'<bpmn:process id="Order" isExecutable="true"/>')
 
-			expect(deployProblem(error, 'order.bpmn', xml)).toEqual({ elementId: 'Order', field: 'historyTimeToLive' })
+			expect(deployProblem(error, 'order.bpmn', xml)).toEqual({ elementIds: ['Order'], field: 'historyTimeToLive' })
 		})
 
 		it('counts an empty value as missing', () => {
 			const xml = model('<bpmn:process id="Order" isExecutable="true" camunda:historyTimeToLive=" "/>')
 
-			expect(deployProblem(error, 'order.bpmn', xml)).toEqual({ elementId: 'Order', field: 'historyTimeToLive' })
+			expect(deployProblem(error, 'order.bpmn', xml)).toEqual({ elementIds: ['Order'], field: 'historyTimeToLive' })
 		})
 
 		it('has nothing to show when every process has one', () => {
@@ -152,7 +164,7 @@ describe('showElementProblem', () => {
 		const modeler = fakeModeler({ elements: [task], root })
 		const openPanel = vi.fn()
 
-		expect(showElementProblem(modeler, { elementId: 'Missing' }, { openPanel })).toBe(false)
+		expect(showElementProblem(modeler, { elementId: 'Missing' }, { openPanel })).toBeNull()
 		expect(openPanel).not.toHaveBeenCalled()
 		expect(modeler.services.selection.select).not.toHaveBeenCalled()
 	})
@@ -161,9 +173,25 @@ describe('showElementProblem', () => {
 		const modeler = fakeModeler({ elements: [root, task], root })
 		const openPanel = vi.fn()
 
-		expect(showElementProblem(modeler, { elementId: 'Task_1' }, { openPanel })).toBe(true)
+		expect(showElementProblem(modeler, { elementId: 'Task_1' }, { openPanel })).toBe(task)
 		expect(openPanel).toHaveBeenCalled()
 		expect(modeler.services.canvas.scrollToElement).toHaveBeenCalledWith(task)
+		expect(modeler.services.selection.select).toHaveBeenCalledWith(task)
+	})
+
+	it('gives the diagram the focus for a problem without a field, which closes the lint list it came from', () => {
+		const modeler = fakeModeler({ elements: [root, task], root })
+
+		showElementProblem(modeler, { elementId: 'Task_1' })
+
+		expect(modeler.services.canvas.focus).toHaveBeenCalled()
+	})
+
+	it('goes to the first named element the diagram has', () => {
+		const modeler = fakeModeler({ elements: [root, task], root })
+		const openPanel = vi.fn()
+
+		expect(showElementProblem(modeler, { elementIds: ['Signal_1', 'Task_1'] }, { openPanel })).toBe(task)
 		expect(modeler.services.selection.select).toHaveBeenCalledWith(task)
 	})
 
@@ -172,7 +200,7 @@ describe('showElementProblem', () => {
 		const panel = container('<input>')
 		panel.querySelector('input').focus()
 
-		expect(showElementProblem(modeler, { elementId: 'Task_1', field: 'name' }, { openPanel: () => false, panelContainer: panel })).toBe(false)
+		expect(showElementProblem(modeler, { elementId: 'Task_1', field: 'name' }, { openPanel: () => false, panelContainer: panel })).toBeNull()
 		expect(modeler.services.selection.select).not.toHaveBeenCalled()
 		expect(modeler.services.canvas.scrollToElement).not.toHaveBeenCalled()
 		expect(document.activeElement).toBe(panel.querySelector('input'))
@@ -254,6 +282,7 @@ describe('showElementProblem', () => {
 
 		await vi.waitFor(() => expect(modeler.services.eventBus.fire)
 			.toHaveBeenCalledWith('propertiesPanel.showEntry', { id: 'historyTimeToLive' }))
+		expect(modeler.services.canvas.focus).not.toHaveBeenCalled()
 	})
 
 	it('asks the panel for the field without waiting when it has no container to watch', async () => {
@@ -263,6 +292,25 @@ describe('showElementProblem', () => {
 
 		await vi.waitFor(() => expect(modeler.services.eventBus.fire)
 			.toHaveBeenCalledWith('propertiesPanel.showEntry', { id: 'historyTimeToLive' }))
+	})
+})
+
+describe('findProblemElement', () => {
+	const root = { id: 'Process_1' }
+	const task = { id: 'Task_1', businessObject: {} }
+
+	it('takes the first of the named elements on the canvas, then the element, then the one listing it', () => {
+		const modeler = fakeModeler({ elements: [root, task], root })
+
+		expect(findProblemElement(modeler, { elementIds: ['Signal_1', 'Task_1', 'Process_1'] })).toBe(task)
+		expect(findProblemElement(modeler, { elementId: 'Message_1', ownerId: 'Process_1' })).toBe(root)
+	})
+
+	it('is nothing when the diagram has none of them', () => {
+		const modeler = fakeModeler({ elements: [root], root })
+
+		expect(findProblemElement(modeler, { elementIds: ['Signal_1'] })).toBeNull()
+		expect(findProblemElement(modeler)).toBeNull()
 	})
 })
 

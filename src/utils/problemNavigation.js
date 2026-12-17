@@ -45,21 +45,22 @@ const processWithoutTimeToLive = xml => {
 }
 
 /**
- * The element of the deployed model a failed deployment names, and the field if the error is
- * about one: `{ elementId, field }`, or null. Only the errors of `resourceName` count, the
- * other resources of the deployment are not on the canvas. `xml` is the deployed model.
+ * The elements of the deployed model a failed deployment names, in the engine's order, and the
+ * field if the error is about one: `{ elementIds, field }`, or null. Only the errors of
+ * `resourceName` count, the other resources of the deployment are not on the canvas. Some named
+ * elements are not on it either, such as a signal. `xml` is the deployed model.
  */
 export function deployProblem(error, resourceName, xml) {
 	// The webclient answers a missing history time to live with an error of its own, which names
 	// no element: the process is the one of the model without it
 	if (error?.response?.data?.type === 'InvalidValueHistoryTimeToLive') {
 		const processId = processWithoutTimeToLive(xml)
-		return processId ? { elementId: processId, field: 'historyTimeToLive' } : null
+		return processId ? { elementIds: [processId], field: 'historyTimeToLive' } : null
 	}
 	const details = engineErrorBody(error)?.details
 	const errors = details?.[resourceName]?.errors ?? []
-	const elementId = errors.find(e => e?.mainElementId)?.mainElementId
-	return elementId ? { elementId, field: null } : null
+	const elementIds = [...new Set(errors.map(e => e?.mainElementId).filter(Boolean))]
+	return elementIds.length ? { elementIds, field: null } : null
 }
 
 /** An element by id; a process in a collaboration is found through its participant. */
@@ -68,17 +69,26 @@ const findElement = (elementRegistry, id) => elementRegistry.get(id)
 	?? null
 
 /**
- * Takes the user to a problem: shows the element's diagram, selects the element and, if the
- * problem is about a field, opens its group in the properties panel and focuses it.
- * Without an element of that id, the problem is shown on `ownerId`, the element that lists it.
- * `openPanel` makes the properties panel visible and returns false if it cannot. Returns false,
- * and changes nothing, if the diagram has neither element or the panel cannot be shown.
+ * The element a problem is shown on: the first of `elementIds` on the canvas, else `elementId`,
+ * else `ownerId`, the element that lists it. Null if the diagram has none of them.
  */
-export function showElementProblem(modeler, { elementId, ownerId, field } = {}, { openPanel, panelContainer } = {}) {
+export const findProblemElement = (modeler, { elementIds = [], elementId, ownerId } = {}) => {
 	const elementRegistry = modeler.get('elementRegistry')
-	const element = [elementId, ownerId].filter(Boolean).map(id => findElement(elementRegistry, id)).find(Boolean)
-	if (!element) return false
-	if (openPanel?.() === false) return false
+	return [...elementIds, elementId, ownerId].filter(Boolean).map(id => findElement(elementRegistry, id)).find(Boolean) ?? null
+}
+
+/**
+ * Takes the user to a problem: shows the element's diagram, selects the element and, if the
+ * problem is about a field, opens its group in the properties panel and focuses it. Otherwise the
+ * diagram gets the focus, which also closes a lint list the problem was chosen from.
+ * The element is the one findProblemElement() gives. `openPanel` makes the properties panel
+ * visible and returns false if it cannot. Returns the element, or null, changing nothing, if the
+ * diagram has none of the problem's elements or the panel cannot be shown.
+ */
+export function showElementProblem(modeler, problem = {}, { openPanel, panelContainer } = {}) {
+	const element = findProblemElement(modeler, problem)
+	if (!element) return null
+	if (openPanel?.() === false) return null
 
 	// A field still focused commits on blur, and the panel would then show that field's element
 	// again: let it commit before the selection changes
@@ -88,8 +98,9 @@ export function showElementProblem(modeler, { elementId, ownerId, field } = {}, 
 	canvas.scrollToElement(element)
 	// The panel shows the diagram's root when nothing is selected
 	modeler.get('selection').select(element === canvas.getRootElement() ? null : element)
-	if (field) focusField(modeler, field, panelContainer)
-	return true
+	if (problem.field) focusField(modeler, problem.field, panelContainer)
+	else canvas.focus?.()
+	return element
 }
 
 /**

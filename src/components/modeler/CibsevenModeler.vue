@@ -806,10 +806,10 @@ const addErrorMessageToConsole = (id, error) => {
 	showConsoleNotification(id)
 }
 
-/** Whether the modeler of a tab can show a problem of its deployment now. */
-const canShowDeployProblem = id => {
+/** Whether the modeler of a tab can show this problem of its deployment. */
+const canShowDeployProblem = (id, problem) => {
 	const correctTabIndex = checkCorrectTab(id)
-	return correctTabIndex >= 0 && modeler.value[correctTabIndex]?.canShowProblem?.() !== false
+	return correctTabIndex >= 0 && modeler.value[correctTabIndex]?.canShowProblem?.(problem) !== false
 }
 
 /** A deployment the engine refused for an element of the model: the modeler of that tab shows it. */
