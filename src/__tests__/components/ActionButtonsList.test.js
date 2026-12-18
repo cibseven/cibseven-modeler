@@ -135,7 +135,7 @@ describe('ActionButtonsList', () => {
         }
 
         function linkButton(wrapper) {
-            return wrapper.find('button[title="buttons.linkToProject"]')
+            return wrapper.find('.link-to-project button')
         }
 
         beforeEach(() => { globalThis.location.hash = '#/modeler?linkToProject=true' })
@@ -159,8 +159,12 @@ describe('ActionButtonsList', () => {
             await linkButton(wrapper).trigger('click')
             expect(linkButton(wrapper).attributes('disabled')).toBeDefined()
             expect(linkDiagramHook).not.toHaveBeenCalled()
+            // The wrapper shows why: the disabled button itself gets no mouse events
+            expect(wrapper.find('.link-to-project').attributes('title')).toBe('buttons.linkToProjectUnsaved')
+            expect(linkButton(wrapper).attributes('aria-label')).toBe('buttons.linkToProjectUnsaved')
 
             await wrapper.setProps({ tabElement: makeTabElement(DIAGRAM_TYPE.BPMN_C7, { id: 'stored-id' }) })
+            expect(wrapper.find('.link-to-project').attributes('title')).toBe('buttons.linkToProject')
             await linkButton(wrapper).trigger('click')
             expect(linkDiagramHook).toHaveBeenCalledExactlyOnceWith({ key: 'process-key', id: 'stored-id' })
         })
