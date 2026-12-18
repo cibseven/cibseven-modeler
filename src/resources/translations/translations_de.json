@@ -175,6 +175,7 @@
     "delete": "Löschen",
     "copy": "Kopieren",
     "linkToProject": "Link zum Projekt",
+    "linkToProjectUnsaved": "Speichern Sie das Diagramm, um es mit dem Projekt zu verknüpfen",
     "moreTabs": "Weitere Tabs",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",

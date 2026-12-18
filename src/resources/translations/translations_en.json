@@ -175,6 +175,7 @@
 		"delete": "Delete",
 		"copy": "Copy",
 		"linkToProject": "Link to project",
+		"linkToProjectUnsaved": "Save the diagram to link it to the project",
 		"moreTabs": "More tabs",
 		"zoomIn": "Zoom in",
 		"zoomOut": "Zoom out",
